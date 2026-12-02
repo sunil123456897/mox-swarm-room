@@ -114,7 +114,7 @@ const MINT_STUDIO_PALETTE: readonly [string, string, string] = ['#80e3d7', '#5fd
 const INITIAL_CLEAN_ORBIT: OrbitParams = {
   mode: 'glyph',
   shape: 'MOX',
-  harmonics: 36,
+  harmonics: 144,
   gravity: 1.4,
   swirl: 0.35,
   damping: 0.935,
@@ -128,7 +128,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   slop: {
     mode: 'slop',
     shape: 'MOX_BROKEN',
-    harmonics: 5,
+    harmonics: 8,
     gravity: 0.35,
     swirl: 0.55,
     damping: 0.992,
@@ -140,7 +140,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   cleanup: {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 18,
+    harmonics: 60,
     gravity: 1.05,
     swirl: 0.45,
     damping: 0.95,
@@ -164,7 +164,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   studio: {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 40,
+    harmonics: 152,
     gravity: 1.48,
     swirl: 0.4,
     damping: 0.93,
@@ -176,7 +176,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   collapsed: {
     mode: 'glyph',
     shape: '404',
-    harmonics: 10,
+    harmonics: 32,
     gravity: 0.72,
     swirl: 0.85,
     damping: 0.96,
@@ -190,7 +190,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 14,
+    harmonics: 28,
     gravity: 0.95,
     swirl: 0.45,
     damping: 0.952,
@@ -202,7 +202,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 22,
+    harmonics: 60,
     gravity: 1.18,
     swirl: 0.42,
     damping: 0.945,
@@ -214,7 +214,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 30,
+    harmonics: 96,
     gravity: 1.32,
     swirl: 0.4,
     damping: 0.938,
@@ -226,7 +226,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 36,
+    harmonics: 128,
     gravity: 1.42,
     swirl: 0.4,
     damping: 0.934,

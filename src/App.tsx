@@ -11,6 +11,7 @@ import { EndingGalleryPopover } from './components/EndingGalleryPopover';
 import { InfoTabView } from './components/InfoTabView';
 import { LiveStagePanel } from './components/LiveStagePanel';
 import { SwarmChatPanel } from './components/SwarmChatPanel';
+import { MAX_FOURIER_HARMONICS } from './core/fourierEngine';
 import { normalizeLogoText } from './core/glyphTargets';
 import {
   computePathMatrix,
@@ -47,10 +48,12 @@ function parseDeepLink(): DeepLinkInit {
     return {
       active: rawWord !== null || rawMode !== null || rawN !== null || rawPol !== null,
       word: rawWord ? normalizeLogoText(rawWord) : 'MOX',
-      harmonics: Number.isFinite(parsedN) ? Math.max(1, Math.min(40, parsedN)) : 36,
+      harmonics: Number.isFinite(parsedN)
+        ? Math.max(1, Math.min(MAX_FOURIER_HARMONICS, parsedN))
+        : 144,
     };
   } catch {
-    return { active: false, word: 'MOX', harmonics: 36 };
+    return { active: false, word: 'MOX', harmonics: 144 };
   }
 }
 

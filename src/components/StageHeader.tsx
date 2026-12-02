@@ -21,7 +21,7 @@ export function StageHeader({
   const isSlop = build.theme === 'slop' && !deepLinkActive;
 
   return (
-    <header className="relative z-10 flex shrink-0 items-start justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--bg)]/95 px-3 py-2 lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-0 lg:border-b-0 lg:bg-transparent lg:p-5">
+    <header className="relative z-10 flex shrink-0 items-start justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--bg)]/95 px-3 py-2 lg:border-b-0 lg:bg-transparent lg:px-5 lg:pt-4 lg:pb-1">
       <div className="min-w-0 max-w-lg">
         <h2
           className={

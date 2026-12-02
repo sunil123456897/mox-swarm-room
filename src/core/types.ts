@@ -152,30 +152,35 @@ export interface SimProjection {
   readonly build: BuildVisualState;
 }
 
-export interface FourierTerm {
+export interface FourierTerm3D {
   readonly freq: number;
-  readonly re: number;
-  readonly im: number;
-  readonly amp: number;
-  readonly phase: number;
+  readonly ux: number;
+  readonly uy: number;
+  readonly uz: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  readonly radius: number;
 }
 
-export interface GlyphFourierData {
-  readonly glyphIndex: number;
-  readonly char: string;
+export interface UnifiedFourierData {
+  readonly shape: string;
   readonly cx: number;
   readonly cy: number;
+  readonly cz: number;
   readonly sampleCount: number;
   readonly sampleXs: Float32Array;
   readonly sampleYs: Float32Array;
+  readonly sampleZs: Float32Array;
   readonly penUp: Uint8Array;
-  readonly terms: readonly FourierTerm[];
+  readonly terms: readonly FourierTerm3D[];
 }
 
 export interface Camera3D {
   readonly yaw: number;
   readonly pitch: number;
   readonly focal: number;
+  readonly zoom?: number;
 }
 
 export interface ProjectedPt {
@@ -187,18 +192,20 @@ export interface ProjectedPt {
 
 export interface FourierStateSnapshot {
   readonly phase: number;
+  readonly drawProgress: number;
   readonly chaosEnergy: number;
   readonly harmonics: number;
   readonly escapeRatio: number;
-  readonly glyphs: readonly GlyphFourierData[];
+  readonly curve: UnifiedFourierData;
 }
 
 export interface FourierEngine {
   setAspect(aspect: number): void;
   step(dtSec: number, params: OrbitParams): void;
+  resetDraw(initialProgress?: number): void;
   injectChaos(strength: number): number;
   pulseAt(x: number, y: number, strength: number): number;
-  getGlyphs(shape: string): readonly GlyphFourierData[];
+  getCurve(shape: string): UnifiedFourierData;
   snapshot(): FourierStateSnapshot;
 }
 

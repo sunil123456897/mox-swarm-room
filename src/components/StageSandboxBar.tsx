@@ -27,7 +27,7 @@ const GLYPH_BASE: Omit<OrbitParams, 'shape' | 'harmonics'> = {
   speedScale: 1,
 };
 
-export function resolveSandboxOrbit(word: string, harmonics = 36): OrbitParams {
+export function resolveSandboxOrbit(word: string, harmonics = 144): OrbitParams {
   return {
     ...GLYPH_BASE,
     shape: normalizeLogoText(word),
@@ -92,7 +92,7 @@ export function StageSandboxBar({
         </button>
       )}
       <label
-        title="Количество гармоник Фурье (1 = круг, 40 = чёткие грани)"
+        title="Количество 3D-кругов Фурье (1 = один 3D-круг, 160 = точные 3D-грани)"
         className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)]/92 px-2 py-1 text-xs text-[var(--ink)]"
       >
         <span className="font-mono text-[11px] text-[var(--accent)] tabular-nums">
@@ -111,7 +111,7 @@ export function StageSandboxBar({
       <button
         type="button"
         onClick={onResetCamera}
-        title="Сбросить 3D-ракурс (тяни сцену мышью или пальцем для вращения)"
+        title="Сбросить 3D-камеру и перерисовать с нуля (вращение 360° мышью, зум колёсиком)"
         className={`${btn} font-mono`}
       >
         3D

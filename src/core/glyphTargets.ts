@@ -2,7 +2,8 @@ const MAX_LOGO_CHARS = 8;
 const CHAR_WIDTH = 4;
 const CHAR_ADVANCE = 5.8;
 const SPACE_ADVANCE = 3.2;
-const CIRCLE_STEPS = 48;
+const CIRCLE_STEPS = 64;
+const BOLD_ADVANCE_GAP = 1.3;
 
 // 0..4 (x) x 0..8 (y) grid: cap height 1..7, top accents at y=0, descenders at y=8
 const GLYPH_STROKES: Readonly<Record<string, string>> = {
@@ -80,15 +81,122 @@ const CYR_ALIAS: Readonly<Record<string, string>> = {
   Х: 'X',
 };
 
+type Pt = readonly [number, number];
+type Pt3 = readonly [number, number, number];
+type Seg = readonly [number, number, number, number, number];
+type SamplePt = { readonly x: number; readonly y: number; readonly g: number };
+
+// Bold sculpted architectural block-outlines for hero "MOX" logo (cap height 1..7)
+const BOLD_MOX_GLYPHS: Readonly<
+  Record<'M' | 'O' | 'X', { width: number; polys: readonly (readonly Pt[])[] }>
+> = {
+  M: {
+    width: 4.6,
+    polys: [
+      [
+        [0, 7],
+        [0, 1],
+        [1.15, 1],
+        [2.3, 3.35],
+        [3.45, 1],
+        [4.6, 1],
+        [4.6, 7],
+        [3.6, 7],
+        [3.6, 2.85],
+        [2.3, 5.15],
+        [1.0, 2.85],
+        [1.0, 7],
+        [0, 7],
+      ],
+    ],
+  },
+  O: {
+    width: 4.4,
+    polys: [
+      [
+        [1.05, 1],
+        [3.35, 1],
+        [4.4, 2.05],
+        [4.4, 5.95],
+        [3.35, 7],
+        [1.05, 7],
+        [0, 5.95],
+        [0, 2.05],
+        [1.05, 1],
+      ],
+      [
+        [1.55, 2.05],
+        [2.85, 2.05],
+        [3.35, 2.55],
+        [3.35, 5.45],
+        [2.85, 5.95],
+        [1.55, 5.95],
+        [1.05, 5.45],
+        [1.05, 2.55],
+        [1.55, 2.05],
+      ],
+    ],
+  },
+  X: {
+    width: 4.4,
+    polys: [
+      [
+        [0, 1],
+        [1.2, 1],
+        [2.2, 2.75],
+        [3.2, 1],
+        [4.4, 1],
+        [2.95, 4.0],
+        [4.4, 7],
+        [3.2, 7],
+        [2.2, 5.25],
+        [1.2, 7],
+        [0, 7],
+        [1.45, 4.0],
+        [0, 1],
+      ],
+    ],
+  },
+};
+
+// Sleek 3D sports coupe side silhouette (normalized unit box, facing +X, -Y is up)
+const CAR_SIDE_PROFILE: readonly Pt[] = [
+  [-0.98, 0.14],
+  [-1.02, -0.05],
+  [-0.9, -0.1],
+  [-0.78, -0.13],
+  [-0.36, -0.34],
+  [0.06, -0.34],
+  [0.42, -0.12],
+  [0.88, -0.05],
+  [1.02, 0.06],
+  [0.96, 0.17],
+  [0.8, 0.17],
+  [0.76, 0.05],
+  [0.62, 0.01],
+  [0.48, 0.05],
+  [0.44, 0.17],
+  [-0.42, 0.17],
+  [-0.46, 0.04],
+  [-0.6, 0.0],
+  [-0.74, 0.04],
+  [-0.78, 0.17],
+  [-0.98, 0.14],
+];
+
 export interface GlyphPolyline {
   readonly glyphIndex: number;
   readonly char: string;
-  readonly polylines: readonly (readonly (readonly [number, number])[])[];
+  readonly polylines: readonly (readonly Pt[])[];
 }
 
-type Pt = readonly [number, number];
-type Seg = readonly [number, number, number, number, number];
-type SamplePt = { readonly x: number; readonly y: number; readonly g: number };
+export interface Shape3DPath {
+  readonly xs: Float32Array;
+  readonly ys: Float32Array;
+  readonly zs: Float32Array;
+  readonly penUp: Uint8Array;
+  readonly count: number;
+}
 
 const resolveGlyph = (ch: string): string | undefined => GLYPH_STROKES[CYR_ALIAS[ch] ?? ch];
 const clampAspect = (aspect: number): number =>
@@ -134,13 +242,72 @@ function parseGlyphPolylines(
   return result;
 }
 
+function buildBoldMoxPolylines(safeAspect: number): readonly GlyphPolyline[] {
+  const letters: readonly ('M' | 'O' | 'X')[] = ['M', 'O', 'X'];
+  const rawGlyphs: { glyphIndex: number; char: string; polylines: Pt[][] }[] = [];
+  let cursorX = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  letters.forEach((ch, idx) => {
+    const def = BOLD_MOX_GLYPHS[ch];
+    const polylines = def.polys.map((poly) =>
+      poly.map(([x, y]): Pt => {
+        const wx = cursorX + x;
+        if (wx < minX) minX = wx;
+        if (wx > maxX) maxX = wx;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        return [wx, y];
+      }),
+    );
+    rawGlyphs.push({ glyphIndex: idx, char: ch, polylines });
+    cursorX += def.width + BOLD_ADVANCE_GAP;
+  });
+
+  const sc = Math.min(
+    (safeAspect * 0.72 * 2) / Math.max(4, maxX - minX),
+    (0.52 * 2) / Math.max(6, maxY - minY),
+  );
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+
+  return rawGlyphs.map((g) => ({
+    glyphIndex: g.glyphIndex,
+    char: g.char,
+    polylines: g.polylines.map((poly) => poly.map(([x, y]): Pt => [(x - cx) * sc, (y - cy) * sc])),
+  }));
+}
+
+function buildCarPolylines(safeAspect: number): readonly GlyphPolyline[] {
+  const sc = Math.min(safeAspect * 0.76, 1.06);
+  const body: Pt[] = CAR_SIDE_PROFILE.map(([x, y]) => [x * sc, y * sc]);
+  const makeWheel = (wx: number, wy: number, r: number): Pt[] => {
+    const pts: Pt[] = [];
+    for (let i = 0; i <= 20; i += 1) {
+      const a = (i / 20) * Math.PI * 2;
+      pts.push([(wx + Math.cos(a) * r) * sc, (wy + Math.sin(a) * r) * sc]);
+    }
+    return pts;
+  };
+  return [
+    {
+      glyphIndex: 0,
+      char: 'CAR',
+      polylines: [body, makeWheel(0.62, 0.19, 0.145), makeWheel(-0.6, 0.19, 0.155)],
+    },
+  ];
+}
+
 function buildBrokenMoxPolylines(safeAspect: number): readonly GlyphPolyline[] {
   const sc = Math.min((safeAspect * 0.72 * 2) / 15.6, (0.52 * 2) / 6);
-  const cosM = Math.cos(-0.32),
-    sinM = Math.sin(-0.32);
+  const cosM = Math.cos(-0.32);
+  const sinM = Math.sin(-0.32);
   const mPolys = parseGlyphPolylines(GLYPH_STROKES.M!, 0, (gx, gy) => {
-    const lx = (gx - 2) * sc,
-      ly = (gy - 4) * sc;
+    const lx = (gx - 2) * sc;
+    const ly = (gy - 4) * sc;
     return [-safeAspect * 0.44 + lx * cosM - ly * sinM, 0.06 + lx * sinM + ly * cosM];
   });
   const oPts: readonly Pt[] = [
@@ -154,11 +321,11 @@ function buildBrokenMoxPolylines(safeAspect: number): readonly GlyphPolyline[] {
     [-0.14, -0.34],
   ];
   const driftX = Math.min(1.02, safeAspect * 0.9);
-  const cosX = Math.cos(0.24),
-    sinX = Math.sin(0.24);
+  const cosX = Math.cos(0.24);
+  const sinX = Math.sin(0.24);
   const xPolys = parseGlyphPolylines(GLYPH_STROKES.X!, 0, (gx, gy) => {
-    const lx = (gx - 2) * sc,
-      ly = (gy - 4) * sc;
+    const lx = (gx - 2) * sc;
+    const ly = (gy - 4) * sc;
     return [driftX + lx * cosX - ly * sinX, -0.04 + lx * sinX + ly * cosX];
   });
   return [
@@ -170,13 +337,14 @@ function buildBrokenMoxPolylines(safeAspect: number): readonly GlyphPolyline[] {
 
 function buildNormalizedWordPolylines(key: string, safeAspect: number): readonly GlyphPolyline[] {
   const text = normalizeLogoText(key);
+  if (text === 'MOX') return buildBoldMoxPolylines(safeAspect);
   const rawGlyphs: { glyphIndex: number; char: string; polylines: Pt[][] }[] = [];
   let cursorX = 0;
   let glyphIdx = 0;
-  let minX = Infinity,
-    maxX = -Infinity,
-    minY = Infinity,
-    maxY = -Infinity;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
 
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
@@ -221,7 +389,7 @@ export function getShapePolylines(shape: string, aspect: number): readonly Glyph
   const key = shape.trim().toUpperCase();
 
   if (key === 'CIRCLE') {
-    const r = Math.min(0.46, safeAspect * 0.62);
+    const r = Math.min(0.48, safeAspect * 0.62);
     const ring: Pt[] = [];
     for (let i = 0; i < CIRCLE_STEPS; i += 1) {
       const a = (i / CIRCLE_STEPS) * Math.PI * 2;
@@ -230,8 +398,215 @@ export function getShapePolylines(shape: string, aspect: number): readonly Glyph
     ring.push(ring[0]!);
     return [{ glyphIndex: 0, char: 'CIRCLE', polylines: [ring] }];
   }
+  if (key === 'CAR') return buildCarPolylines(safeAspect);
   if (key === 'MOX_BROKEN') return buildBrokenMoxPolylines(safeAspect);
   return buildNormalizedWordPolylines(key, safeAspect);
+}
+
+interface Seg3D {
+  readonly x0: number;
+  readonly y0: number;
+  readonly z0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly z1: number;
+  readonly weightLen: number;
+  readonly penUp: boolean;
+}
+
+function resampleSegments3D(segs: readonly Seg3D[], sampleCount: number): Shape3DPath {
+  const count = Math.max(16, Math.round(sampleCount));
+  const xs = new Float32Array(count);
+  const ys = new Float32Array(count);
+  const zs = new Float32Array(count);
+  const penUp = new Uint8Array(count);
+
+  let totalWeight = 0;
+  for (const s of segs) totalWeight += s.weightLen;
+  if (segs.length === 0 || totalWeight <= 1e-6) {
+    return { xs, ys, zs, penUp, count };
+  }
+
+  let segIdx = 0;
+  let acc = 0;
+  for (let i = 0; i < count; i += 1) {
+    const target = (i / count) * totalWeight;
+    while (segIdx < segs.length - 1 && acc + segs[segIdx]!.weightLen < target) {
+      acc += segs[segIdx]!.weightLen;
+      segIdx += 1;
+    }
+    const seg = segs[segIdx]!;
+    const rawT =
+      seg.weightLen > 1e-6 ? Math.max(0, Math.min(1, (target - acc) / seg.weightLen)) : 0;
+    // C1 smoothstep on penUp bridges eliminates derivative jumps & Gibbs corner overshoot
+    const t = seg.penUp ? rawT * rawT * (3 - 2 * rawT) : rawT;
+    xs[i] = seg.x0 + (seg.x1 - seg.x0) * t;
+    ys[i] = seg.y0 + (seg.y1 - seg.y0) * t;
+    zs[i] = seg.z0 + (seg.z1 - seg.z0) * t;
+    // Keep bridge endpoints (<=4% / >=96% where smoothstep is within 0.5% of vertex) visible for seamless closed corners
+    penUp[i] = seg.penUp && rawT > 0.04 && rawT < 0.96 ? 1 : 0;
+  }
+  return { xs, ys, zs, penUp, count };
+}
+
+function buildCar3DPath(safeAspect: number, sampleCount: number): Shape3DPath {
+  const sc = Math.min(safeAspect * 0.72, 0.98);
+  const halfBodyZ = 0.28 * sc;
+  const halfRoofZ = 0.19 * sc;
+  const wheelZ = 0.3 * sc;
+
+  const segs: Seg3D[] = [];
+  let cursor: Pt3 | null = null;
+  const moveTo = (p: Pt3, penUp = true, weightScale = 1) => {
+    if (cursor) {
+      const len = Math.hypot(p[0] - cursor[0], p[1] - cursor[1], p[2] - cursor[2]);
+      if (len > 1e-6) {
+        segs.push({
+          x0: cursor[0],
+          y0: cursor[1],
+          z0: cursor[2],
+          x1: p[0],
+          y1: p[1],
+          z1: p[2],
+          weightLen: (penUp ? len * 0.44 : len) * weightScale,
+          penUp,
+        });
+      }
+    }
+    cursor = p;
+  };
+  const lineTo = (p: Pt3, weightScale = 1) => moveTo(p, false, weightScale);
+
+  const sidePt = (pt: Pt, sideSign: 1 | -1): Pt3 => {
+    const roofT = pt[1] < -0.14 ? Math.min(1, (-pt[1] - 0.14) / 0.2) : 0;
+    const z = (halfBodyZ + (halfRoofZ - halfBodyZ) * roofT) * sideSign;
+    return [pt[0] * sc, pt[1] * sc, z];
+  };
+
+  // 1. Left body outer profile
+  const firstLeft = sidePt(CAR_SIDE_PROFILE[0]!, 1);
+  moveTo(firstLeft, true);
+  for (let i = 1; i < CAR_SIDE_PROFILE.length; i += 1) {
+    lineTo(sidePt(CAR_SIDE_PROFILE[i]!, 1));
+  }
+
+  // 2. Clean rear cross-edge -> right body profile in reverse
+  lineTo(sidePt(CAR_SIDE_PROFILE[0]!, -1));
+  for (let i = CAR_SIDE_PROFILE.length - 2; i >= 0; i -= 1) {
+    lineTo(sidePt(CAR_SIDE_PROFILE[i]!, -1));
+  }
+
+  // 3. Three clean cabin cross-ribs (rear roof, front windshield top, hood cowl)
+  const ribIndices = [4, 5, 6];
+  let side: 1 | -1 = -1;
+  for (const idx of ribIndices) {
+    const pt = CAR_SIDE_PROFILE[idx]!;
+    moveTo(sidePt(pt, side), true);
+    side = side === 1 ? -1 : 1;
+    lineTo(sidePt(pt, side));
+  }
+
+  // 4. Four geometrically closed circular 3D wheels with elevated sample budget
+  const addWheel3D = (wx: number, wy: number, r: number, z: number) => {
+    const steps = 24;
+    for (let i = 0; i <= steps; i += 1) {
+      const a = (i / steps) * Math.PI * 2;
+      const p: Pt3 = [(wx + Math.cos(a) * r) * sc, (wy + Math.sin(a) * r) * sc, z];
+      if (i === 0) moveTo(p, true);
+      else lineTo(p, 1.5);
+    }
+  };
+  addWheel3D(0.62, 0.19, 0.145, wheelZ);
+  addWheel3D(0.62, 0.19, 0.145, -wheelZ);
+  addWheel3D(-0.6, 0.19, 0.155, -wheelZ);
+  addWheel3D(-0.6, 0.19, 0.155, wheelZ);
+
+  moveTo(firstLeft, true);
+  return resampleSegments3D(segs, sampleCount);
+}
+
+export function buildShape3DPath(shape: string, aspect: number, sampleCount = 768): Shape3DPath {
+  const safeAspect = clampAspect(aspect);
+  const key = shape.trim().toUpperCase();
+  const count = Math.max(16, Math.round(sampleCount));
+
+  if (key === 'CIRCLE') {
+    const r = Math.min(0.45, safeAspect * 0.58);
+    const tiltCos = Math.cos(0.36);
+    const tiltSin = Math.sin(0.36);
+    const xs = new Float32Array(count);
+    const ys = new Float32Array(count);
+    const zs = new Float32Array(count);
+    const penUp = new Uint8Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2;
+      xs[i] = Math.cos(a) * r;
+      ys[i] = Math.sin(a) * r * tiltCos;
+      zs[i] = Math.sin(a) * r * tiltSin;
+    }
+    return { xs, ys, zs, penUp, count };
+  }
+
+  if (key === 'CAR') return buildCar3DPath(safeAspect, count);
+
+  const glyphs = getShapePolylines(key, safeAspect);
+  const baseDepth = key === 'MOX_BROKEN' ? 0.2 : 0.14;
+  const segs: Seg3D[] = [];
+  let cursor: Pt3 | null = null;
+  let firstPt: Pt3 | null = null;
+
+  const pushPt = (p: Pt3, penUp: boolean) => {
+    if (!firstPt) firstPt = p;
+    if (cursor) {
+      const len = Math.hypot(p[0] - cursor[0], p[1] - cursor[1], p[2] - cursor[2]);
+      if (len > 1e-6) {
+        segs.push({
+          x0: cursor[0],
+          y0: cursor[1],
+          z0: cursor[2],
+          x1: p[0],
+          y1: p[1],
+          z1: p[2],
+          // Smoothstep C1 bridge weight prevents Gibbs corner overshoot & stray spikes
+          weightLen: penUp ? len * 0.44 : len,
+          penUp,
+        });
+      }
+    }
+    cursor = p;
+  };
+
+  for (const g of glyphs) {
+    const zShift = key === 'MOX_BROKEN' ? (g.glyphIndex - 1) * 0.12 : 0;
+    const zF = baseDepth + zShift;
+    const zB = -baseDepth + zShift;
+
+    for (const poly of g.polylines) {
+      if (poly.length < 2) continue;
+      const start = poly[0]!;
+      const end = poly[poly.length - 1]!;
+      const isClosed = Math.hypot(start[0] - end[0], start[1] - end[1]) < 1e-3;
+
+      // Single clean continuous 3D prism loop per polyline (zero isolated whisker spikes)
+      pushPt([start[0], start[1], zF], true);
+      for (let i = 1; i < poly.length; i += 1) {
+        const p = poly[i]!;
+        pushPt([p[0], p[1], zF], false);
+      }
+      pushPt([end[0], end[1], zB], false);
+      for (let i = poly.length - 2; i >= 0; i -= 1) {
+        const p = poly[i]!;
+        pushPt([p[0], p[1], zB], false);
+      }
+      if (!isClosed) {
+        pushPt([start[0], start[1], zF], false);
+      }
+    }
+  }
+
+  if (firstPt) pushPt(firstPt, true);
+
+  return resampleSegments3D(segs, count);
 }
 
 function polylinesToSegments(glyphs: readonly GlyphPolyline[]): Seg[] {
@@ -312,7 +687,7 @@ export function sampleShapeTargets(
   const key = shape.trim().toUpperCase();
 
   if (key === 'CIRCLE') {
-    const r = Math.min(0.46, safeAspect * 0.62);
+    const r = Math.min(0.48, safeAspect * 0.62);
     const pts: SamplePt[] = [];
     for (let i = 0; i < n; i += 1) {
       const a = (i / n) * Math.PI * 2;
