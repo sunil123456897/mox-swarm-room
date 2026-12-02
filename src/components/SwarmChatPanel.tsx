@@ -8,6 +8,8 @@ export interface SwarmChatPanelProps {
   state: SimState;
   dispatch: (action: SimAction) => void;
   onOpenWorkflow: () => void;
+  speed: 1 | 2;
+  onToggleSpeed: () => void;
 }
 
 const isAgent = (s: SenderId): s is AgentId =>
@@ -16,7 +18,7 @@ const isAgent = (s: SenderId): s is AgentId =>
 const speakerName = (s: SenderId | null): string =>
   !s ? 'Рой' : s === 'user' ? 'Иван' : s === 'system' ? 'Система' : AGENTS[s].name;
 
-export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow }: SwarmChatPanelProps) {
+export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow, speed, onToggleSpeed }: SwarmChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const showEnding = Boolean(projection.ending && !projection.isRevealing);
@@ -178,17 +180,21 @@ export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow }: 
 
       {projection.isRevealing && (
         <div className="shrink-0 flex items-center justify-between gap-2 border-t border-[var(--border)]/70 bg-[var(--surface)]/80 px-3 py-1.5 lg:px-4">
-          <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-            <span>{speakerName(projection.nextSpeaker)} печатает…</span>
+          <div className="min-w-0 flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+            <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+            <span className="truncate">{speakerName(projection.nextSpeaker)} печатает…</span>
           </div>
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'SKIP_REVEAL' })}
-            className="min-h-[32px] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer"
-          >
-            Ускорить
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button type="button" title="Скорость сообщений" aria-pressed={speed === 2} onClick={onToggleSpeed} className={`min-h-[34px] rounded border px-2 font-mono text-xs font-medium tabular-nums transition-colors cursor-pointer ${speed === 2 ? 'border-[var(--accent)] bg-sky-500/15 text-sky-200' : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--ink-muted)]'}`}>
+              {speed}×
+            </button>
+            <button type="button" onClick={() => dispatch({ type: 'REVEAL_NEXT' })} className="min-h-[34px] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer">
+              Далее
+            </button>
+            <button type="button" onClick={() => dispatch({ type: 'SKIP_REVEAL' })} className="min-h-[34px] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer">
+              {projection.ending ? 'К итогу' : 'К выбору'}
+            </button>
+          </div>
         </div>
       )}
 

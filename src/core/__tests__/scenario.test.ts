@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTS, CHAOS_REACTIONS, ENDINGS } from '../../content/scenarioScript';
+import { ACTS, AGENTS, CHAOS_REACTIONS, ENDINGS } from '../../content/scenarioScript';
 import {
   AUTHOR,
   STACK_ITEMS,
@@ -12,6 +12,7 @@ import type { EndingId, SimMetrics, StabilityTier } from '../types';
 
 const FORBIDDEN_RE =
   /softclub|софтклуб|би-лоджик|ерип|dlia dashi|c:\\users\\|\/users\/|todo|lorem ipsum/i;
+const STALE_STEREOTYPE_RE = /ты абсолютно прав|позор для своего вида/i;
 
 function clamp(v: number): number {
   return Math.max(0, Math.min(100, Math.round(v)));
@@ -87,6 +88,7 @@ describe('scenarioScript & siteContent integrity', () => {
 
   it('passes privacy and content hygiene scan across all authored data', () => {
     const corpus = JSON.stringify({
+      AGENTS,
       ACTS,
       ENDINGS,
       CHAOS_REACTIONS,
@@ -97,6 +99,23 @@ describe('scenarioScript & siteContent integrity', () => {
       STACK_ITEMS,
     });
     expect(corpus).not.toMatch(FORBIDDEN_RE);
+    expect(corpus).not.toMatch(STALE_STEREOTYPE_RE);
+  });
+
+  it('enforces comfortable reading delays for every system and agent message', () => {
+    const allMessages = [
+      ...ACTS.flatMap((act) => [...act.opening, ...act.choices.flatMap((c) => c.reactions)]),
+      ...Object.values(ENDINGS).flatMap((ending) => ending.closing),
+      ...Object.values(CHAOS_REACTIONS).flatMap((scenes) => scenes.flat()),
+    ];
+    expect(allMessages.length).toBeGreaterThan(40);
+    for (const msg of allMessages) {
+      if (msg.sender === 'system') {
+        expect(msg.delayMs, `${msg.id} system delayMs`).toBeGreaterThanOrEqual(1200);
+      } else if (msg.sender !== 'user') {
+        expect(msg.delayMs, `${msg.id} agent delayMs`).toBeGreaterThanOrEqual(1900);
+      }
+    }
   });
 
   it('includes all 4 verified GitHub proof URLs', () => {

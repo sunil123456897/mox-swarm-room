@@ -4,7 +4,14 @@ export type TabId = 'sim' | 'workflow' | 'stack';
 export type StabilityTier = 'fragile' | 'recovering' | 'rock_solid';
 export type EndingId = 'studio_ship' | 'purple_slop' | 'overengineered_void' | 'chaos_rebel';
 export type VisualTheme = 'slop' | 'cleanup' | 'austere' | 'studio' | 'collapsed';
+export type LayerStatus = 'pending' | 'ok' | 'slop' | 'sabotage' | 'chaos';
 export type AudioCue = 'msg' | 'choice' | 'chaos' | 'ending' | 'mutate';
+
+export interface BuildLayerPill {
+  readonly id: string;
+  readonly label: string;
+  readonly status: LayerStatus;
+}
 
 export interface AgentProfile {
   readonly id: AgentId;
@@ -91,9 +98,12 @@ export interface BuildVisualState {
   readonly theme: VisualTheme;
   readonly stabilityTier: StabilityTier;
   readonly stabilityScore: number;
+  readonly actProgress: number;
   readonly headline: string;
   readonly subtitle: string;
   readonly statusTag: string;
+  readonly patchNote: string;
+  readonly layers: readonly BuildLayerPill[];
   readonly kpiMode: 'fake_slop' | 'verified_studio';
   readonly proofsRevealed: boolean;
   readonly sandboxUnlocked: boolean;

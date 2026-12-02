@@ -33,6 +33,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('sim');
   const [soundOn, setSoundOn] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [speed, setSpeed] = useState<1 | 2>(1);
 
   const audioRef = useRef<AudioSynth | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -58,16 +59,17 @@ export default function App() {
     const id = window.setTimeout(() => {
       rawDispatch({ type: 'REVEAL_NEXT' });
       audioRef.current?.play(finishesEnding ? 'ending' : 'msg', finishesEnding ? 0.8 : 0.45);
-    }, nextDelayMs);
+    }, Math.round(nextDelayMs / speed));
     return () => window.clearTimeout(id);
-  }, [state.runEpoch, state.revealedCount, projection.isRevealing, activeTab, nextDelayMs, finishesEnding]);
+  }, [state.runEpoch, state.revealedCount, projection.isRevealing, activeTab, nextDelayMs, speed, finishesEnding]);
 
   const dispatch = useCallback((action: SimAction) => {
     if (action.type === 'CHOOSE') audioRef.current?.play('choice', 0.7);
     else if (action.type === 'REWIND' || action.type === 'RESTART') audioRef.current?.play('mutate', 0.6);
+    else if (action.type === 'REVEAL_NEXT') audioRef.current?.play(finishesEnding ? 'ending' : 'msg', finishesEnding ? 0.8 : 0.45);
     else if (action.type === 'SKIP_REVEAL' && projection.ending) audioRef.current?.play('ending', 0.8);
     rawDispatch(action);
-  }, [projection.ending]);
+  }, [projection.ending, finishesEnding]);
 
   const handleChaos = useCallback((energy: number) => {
     audioRef.current?.play('chaos', Math.min(1, 0.5 + energy * 0.25));
@@ -158,7 +160,14 @@ export default function App() {
           />
         </div>
         <div className={`order-2 lg:order-1 flex-1 min-h-0 flex-col border-t border-[var(--border)] lg:border-t-0 lg:border-r overflow-hidden ${mobileExpanded ? 'hidden lg:flex' : 'flex'}`}>
-          <SwarmChatPanel projection={projection} state={state} dispatch={dispatch} onOpenWorkflow={() => setActiveTab('workflow')} />
+          <SwarmChatPanel
+            projection={projection}
+            state={state}
+            dispatch={dispatch}
+            onOpenWorkflow={() => setActiveTab('workflow')}
+            speed={speed}
+            onToggleSpeed={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+          />
         </div>
       </main>
 

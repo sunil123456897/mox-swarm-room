@@ -123,4 +123,43 @@ describe('simReducer', () => {
       }
     }
   });
+
+  it('mutates layers, patchNote, theme, and orbit params immediately on Act choices', () => {
+    const start = projectSim(createInitialState()).build;
+    expect(start.layers).toHaveLength(5);
+    expect(start.layers.every((l) => l.status === 'pending')).toBe(true);
+
+    const act1Ok = projectSim(playChoiceIndices([0])).build;
+    expect(act1Ok.theme).toBe('cleanup');
+    expect(act1Ok.actProgress).toBe(1);
+    expect(act1Ok.layers[0]?.status).toBe('ok');
+    expect(act1Ok.layers[1]?.status).toBe('pending');
+    expect(act1Ok.patchNote).not.toBe(start.patchNote);
+    expect(act1Ok.headline).toContain('СЛОЙ 1');
+
+    const act1Sabotage = projectSim(playChoiceIndices([2])).build;
+    expect(act1Sabotage.theme).toBe('austere');
+    expect(act1Sabotage.layers[0]?.status).toBe('sabotage');
+    expect(act1Sabotage.patchNote).toContain('Claude');
+
+    const act2Chaos = projectSim(playChoiceIndices([0, 2])).build;
+    expect(act2Chaos.theme).toBe('collapsed');
+    expect(act2Chaos.layers[0]?.status).toBe('ok');
+    expect(act2Chaos.layers[1]?.status).toBe('chaos');
+    expect(act2Chaos.patchNote).toContain('Grok');
+
+    const act4Ok = projectSim(playChoiceIndices([0, 0, 0, 0])).build;
+    expect(act4Ok.theme).toBe('studio');
+    expect(act4Ok.orbit.containment).toBeGreaterThan(act1Ok.orbit.containment);
+    expect(act4Ok.orbit.jitter).toBeLessThan(act1Ok.orbit.jitter);
+  });
+
+  it('preserves OrbitParams reference identity across REVEAL_NEXT in Act 3 studio theme', () => {
+    const afterChoice = playChoiceIndices([0, 0, 0]);
+    const afterReveal = simReducer(afterChoice, { type: 'REVEAL_NEXT' });
+    const p1 = projectSim(afterChoice);
+    const p2 = projectSim(afterReveal);
+    expect(p1.build.theme).toBe('studio');
+    expect(p2.build.orbit).toBe(p1.build.orbit);
+  });
 });
