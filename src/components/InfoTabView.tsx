@@ -1,4 +1,11 @@
-import { AUTHOR, STACK_ITEMS, THREE_REASONS, VERIFIED_PROOFS, WORKFLOW_SECTIONS } from '../content/siteContent';
+import {
+  AUTHOR,
+  MOX_BRIDGE_ITEMS,
+  STACK_ITEMS,
+  THREE_REASONS,
+  VERIFIED_PROOFS,
+  WORKFLOW_SECTIONS,
+} from '../content/siteContent';
 
 export interface InfoTabViewProps {
   tab: 'workflow' | 'stack';
@@ -14,28 +21,52 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
   if (tab === 'stack') {
     return (
       <main className="flex-1 min-h-0 overflow-y-auto">
-        <article className="mx-auto max-w-3xl px-5 py-8 lg:py-10">
-          <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-3xl">
-            Стек и инженерные решения
-          </h1>
-          <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-[var(--ink-muted)]">
-            Минимальный набор без тяжёлых runtime-фреймворков: чистая типизация, детерминированный
-            движок физики на типизированных массивах и верификация всех веток тестами.
-          </p>
+        <article className="mx-auto max-w-3xl px-5 py-8 lg:py-10 space-y-10">
+          <div>
+            <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-3xl">
+              Стек и инженерные решения
+            </h1>
+            <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-[var(--ink-muted)]">
+              Минимальный набор без тяжёлых runtime-фреймворков: чистая типизация, детерминированный
+              движок физики на типизированных массивах и верификация всех веток тестами.
+            </p>
+          </div>
 
-          <dl className="mt-8 divide-y divide-[var(--border)] border-y border-[var(--border)]">
+          <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
             {STACK_ITEMS.map((item) => (
               <div key={item.category} className="grid gap-1.5 py-4 sm:grid-cols-[190px_1fr] sm:gap-6">
                 <dt className="text-xs font-medium text-[var(--ink-muted)]">{item.category}</dt>
-                <dd className="space-y-1">
+                <dd className="space-y-1.5">
                   <div className="font-mono text-sm font-medium text-[var(--ink)]">{item.tech}</div>
                   <p className="max-w-[65ch] text-sm leading-relaxed text-[var(--ink-muted)]">
                     {item.rationale}
                   </p>
+                  {item.rejected && (
+                    <p className="max-w-[65ch] text-xs leading-relaxed text-[var(--ink-muted)]">
+                      <span className="font-mono font-medium text-[var(--ink)]">От чего отказался:</span>{' '}
+                      {item.rejected}
+                    </p>
+                  )}
                 </dd>
               </div>
             ))}
           </dl>
+
+          <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5">
+            <h2 className="font-display text-lg font-semibold tracking-[-0.015em] text-[var(--ink)]">
+              Как это стыкуется со стеком MOX
+            </h2>
+            <ul className="mt-3 space-y-2.5">
+              {MOX_BRIDGE_ITEMS.map((line, idx) => (
+                <li key={line} className="flex gap-3 max-w-[68ch] text-sm leading-relaxed text-[var(--ink)]">
+                  <span className="pt-0.5 font-mono text-xs font-medium text-[var(--accent)] tabular-nums">
+                    0{idx + 1}
+                  </span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </article>
       </main>
     );

@@ -7,7 +7,7 @@ export type VisualTheme = 'slop' | 'cleanup' | 'austere' | 'studio' | 'collapsed
 export type LayerStatus = 'pending' | 'ok' | 'slop' | 'sabotage' | 'chaos';
 export type ChoiceIntent = 'spec' | 'slop' | 'sabotage' | 'chaos';
 export type ProofsMode = 'hidden' | 'verified' | 'fake_hype' | 'broken_404';
-export type AudioCue = 'msg' | 'choice' | 'chaos' | 'ending' | 'mutate';
+export type AudioCue = 'msg' | 'choice' | 'chaos' | 'ending' | 'mutate' | 'snap' | 'ripple';
 
 export interface StageCue {
   readonly chaosBtnLabel?: string;
@@ -88,6 +88,8 @@ export interface SimState {
   readonly chaosCountTotal: number;
   readonly unlockedEndings: readonly EndingId[];
   readonly runEpoch: number;
+  readonly triggeredWords: readonly string[];
+  readonly spamTierHit: number;
 }
 
 export type SimAction =
@@ -96,6 +98,10 @@ export type SimAction =
   | { readonly type: 'SKIP_REVEAL' }
   | { readonly type: 'REWIND'; readonly targetActIndex: number }
   | { readonly type: 'TRIGGER_CHAOS'; readonly nowMs: number; readonly energy: number }
+  | { readonly type: 'SANDBOX_WORD_REACT'; readonly word: string }
+  | { readonly type: 'CHAOS_SPAM'; readonly count: number }
+  | { readonly type: 'JUMP_ENDING'; readonly endingId: EndingId }
+  | { readonly type: 'UNLOCK_ALL_ENDINGS' }
   | { readonly type: 'RESTART' };
 
 export interface OrbitParams {
@@ -140,12 +146,21 @@ export interface SimProjection {
   readonly build: BuildVisualState;
 }
 
-export interface PointerField { readonly active: boolean; readonly x: number; readonly y: number; readonly polarity: 1 | -1; readonly strength: number; }
+export interface PointerField {
+  readonly active: boolean;
+  readonly x: number;
+  readonly y: number;
+  readonly polarity: 1 | -1;
+  readonly strength: number;
+  readonly vx?: number;
+  readonly vy?: number;
+}
 export interface OrbitSnapshot {
   readonly count: number;
   readonly positions: Float32Array;
   readonly speeds: Float32Array;
   readonly bands: Uint8Array;
+  readonly glyphIds: Uint8Array;
   readonly kineticEnergy: number;
   readonly escapeRatio: number;
 }
@@ -153,10 +168,16 @@ export interface OrbitEngine {
   setAspect(aspect: number): void;
   step(dtSec: number, params: OrbitParams, pointer: PointerField): void;
   injectChaos(strength: number): number;
+  pulseAt(x: number, y: number, strength: number): number;
   snapshot(): OrbitSnapshot;
 }
 
-export interface AudioSynth { setEnabled(enabled: boolean): boolean; play(cue: AudioCue, intensity?: number): void; dispose(): void; }
+export interface AudioSynth {
+  setEnabled(enabled: boolean): boolean;
+  play(cue: AudioCue, intensity?: number, variant?: string): void;
+  dispose(): void;
+}
 export interface VerifiedProof { readonly id: string; readonly label: string; readonly metric: string; readonly summary: string; readonly url: string; }
 export interface WorkflowBlock { readonly title: string; readonly items: readonly string[]; }
-export interface StackItem { readonly category: string; readonly tech: string; readonly rationale: string; }
+export interface StackItem { readonly category: string; readonly tech: string; readonly rationale: string; readonly rejected?: string; }
+export interface SandboxWordTrigger { readonly words: readonly string[]; readonly message: ChatMessage; }

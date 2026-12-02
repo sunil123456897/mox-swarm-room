@@ -28,7 +28,8 @@ const CYR_ALIAS: Readonly<Record<string, string>> = {
   А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', Х: 'X',
 };
 
-type Seg = readonly [number, number, number, number];
+type Seg = readonly [number, number, number, number, number];
+type SamplePt = { readonly x: number; readonly y: number; readonly g: number };
 const resolveGlyph = (ch: string): string | undefined => GLYPH_STROKES[CYR_ALIAS[ch] ?? ch];
 
 export function normalizeLogoText(raw: string): string {
@@ -51,7 +52,7 @@ export function normalizeLogoText(raw: string): string {
 }
 
 function appendGlyphSegments(
-  strokes: string, offsetX: number, segs: Seg[],
+  strokes: string, offsetX: number, gid: number, segs: Seg[],
   transform?: (x: number, y: number) => readonly [number, number],
 ): void {
   for (const s of strokes.split(',')) {
@@ -60,12 +61,27 @@ function appendGlyphSegments(
       const rx1 = offsetX + (s.charCodeAt(i + 2) - 48), ry1 = s.charCodeAt(i + 3) - 48;
       const [x0, y0] = transform ? transform(rx0, ry0) : [rx0, ry0];
       const [x1, y1] = transform ? transform(rx1, ry1) : [rx1, ry1];
-      if (Math.hypot(x1 - x0, y1 - y0) > 1e-5) segs.push([x0, y0, x1, y1]);
+      if (Math.hypot(x1 - x0, y1 - y0) > 1e-5) segs.push([x0, y0, x1, y1, gid]);
     }
   }
 }
 
-function sampleSegments(segs: readonly Seg[], count: number, out: Float32Array): void {
+function writeSortedSamples(pts: SamplePt[], out: Float32Array, glyphIds?: Uint8Array): void {
+  pts.sort((a, b) => {
+    const dx = a.x - b.x;
+    if (Math.abs(dx) > 1e-5) return dx;
+    const dy = Math.round(a.y * 3) - Math.round(b.y * 3);
+    return dy !== 0 ? dy : a.y - b.y;
+  });
+  for (let i = 0; i < pts.length; i += 1) {
+    const p = pts[i]!;
+    out[i * 2] = p.x;
+    out[i * 2 + 1] = p.y;
+    if (glyphIds && i < glyphIds.length) glyphIds[i] = p.g;
+  }
+}
+
+function sampleSegments(segs: readonly Seg[], count: number, out: Float32Array, glyphIds?: Uint8Array): void {
   const lengths = new Float32Array(segs.length);
   let total = 0;
   for (let i = 0; i < segs.length; i += 1) {
@@ -76,8 +92,10 @@ function sampleSegments(segs: readonly Seg[], count: number, out: Float32Array):
   }
   if (segs.length === 0 || total <= 1e-6) {
     out.fill(0, 0, count * 2);
+    if (glyphIds) glyphIds.fill(0, 0, Math.min(count, glyphIds.length));
     return;
   }
+  const pts: SamplePt[] = [];
   let segIdx = 0;
   let acc = 0;
   for (let i = 0; i < count; i += 1) {
@@ -88,17 +106,17 @@ function sampleSegments(segs: readonly Seg[], count: number, out: Float32Array):
     }
     const segLen = lengths[segIdx] ?? 1;
     const t = segLen > 1e-6 ? Math.max(0, Math.min(1, (targetD - acc) / segLen)) : 0;
-    const [x0, y0, x1, y1] = segs[segIdx]!;
-    out[i * 2] = x0 + (x1 - x0) * t;
-    out[i * 2 + 1] = y0 + (y1 - y0) * t;
+    const [x0, y0, x1, y1, gid] = segs[segIdx]!;
+    pts.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, g: gid });
   }
+  writeSortedSamples(pts, out, glyphIds);
 }
 
 function buildBrokenMoxSegments(safeAspect: number): Seg[] {
   const segs: Seg[] = [];
   const sc = Math.min((safeAspect * 0.72 * 2) / 15.6, (0.52 * 2) / 6);
   const cosM = Math.cos(-0.32), sinM = Math.sin(-0.32);
-  appendGlyphSegments(GLYPH_STROKES.M!, 0, segs, (gx, gy) => {
+  appendGlyphSegments(GLYPH_STROKES.M!, 0, 0, segs, (gx, gy) => {
     const lx = (gx - 2) * sc, ly = (gy - 4) * sc;
     return [-safeAspect * 0.44 + lx * cosM - ly * sinM, 0.06 + lx * sinM + ly * cosM];
   });
@@ -107,18 +125,20 @@ function buildBrokenMoxSegments(safeAspect: number): Seg[] {
     [-0.08, 0.34], [-0.24, 0.16], [-0.20, -0.14], [-0.14, -0.34],
   ];
   for (let i = 0; i + 1 < oPts.length; i += 1) {
-    segs.push([oPts[i]![0], oPts[i]![1], oPts[i + 1]![0], oPts[i + 1]![1]]);
+    segs.push([oPts[i]![0], oPts[i]![1], oPts[i + 1]![0], oPts[i + 1]![1], 1]);
   }
   const driftX = Math.min(1.02, safeAspect * 0.90);
   const cosX = Math.cos(0.24), sinX = Math.sin(0.24);
-  appendGlyphSegments(GLYPH_STROKES.X!, 0, segs, (gx, gy) => {
+  appendGlyphSegments(GLYPH_STROKES.X!, 0, 2, segs, (gx, gy) => {
     const lx = (gx - 2) * sc, ly = (gy - 4) * sc;
     return [driftX + lx * cosX - ly * sinX, -0.04 + lx * sinX + ly * cosX];
   });
   return segs;
 }
 
-export function sampleShapeTargets(shape: string, count: number, aspect: number, out: Float32Array): void {
+export function sampleShapeTargets(
+  shape: string, count: number, aspect: number, out: Float32Array, glyphIds?: Uint8Array,
+): void {
   const n = Math.min(Math.max(0, Math.floor(count)), Math.floor(out.length / 2));
   if (n <= 0) return;
   const safeAspect = Number.isFinite(aspect) ? Math.max(0.5, Math.min(3.0, aspect)) : 1.0;
@@ -126,26 +146,28 @@ export function sampleShapeTargets(shape: string, count: number, aspect: number,
 
   if (key === 'CIRCLE') {
     const r = Math.min(0.46, safeAspect * 0.62);
+    const pts: SamplePt[] = [];
     for (let i = 0; i < n; i += 1) {
       const a = (i / n) * Math.PI * 2;
-      out[i * 2] = Math.cos(a) * r;
-      out[i * 2 + 1] = Math.sin(a) * r;
+      pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, g: 0 });
     }
+    writeSortedSamples(pts, out, glyphIds);
     return;
   }
   if (key === 'MOX_BROKEN') {
-    sampleSegments(buildBrokenMoxSegments(safeAspect), n, out);
+    sampleSegments(buildBrokenMoxSegments(safeAspect), n, out, glyphIds);
     return;
   }
 
   const text = normalizeLogoText(key);
   const rawSegs: Seg[] = [];
   let cursorX = 0;
+  let glyphIdx = 0;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
     if (ch === ' ') { cursorX += SPACE_ADVANCE; continue; }
     const strokes = resolveGlyph(ch);
-    if (strokes) appendGlyphSegments(strokes, cursorX, rawSegs);
+    if (strokes) { appendGlyphSegments(strokes, cursorX, glyphIdx, rawSegs); glyphIdx += 1; }
     cursorX += i < text.length - 1 ? CHAR_ADVANCE : CHAR_WIDTH;
   }
 
@@ -158,5 +180,5 @@ export function sampleShapeTargets(shape: string, count: number, aspect: number,
   }
   const sc = Math.min((safeAspect * 0.72 * 2) / Math.max(CHAR_WIDTH, maxX - minX), (0.52 * 2) / Math.max(6, maxY - minY));
   const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
-  sampleSegments(rawSegs.map(([x0, y0, x1, y1]) => [(x0 - cx) * sc, (y0 - cy) * sc, (x1 - cx) * sc, (y1 - cy) * sc]), n, out);
+  sampleSegments(rawSegs.map(([x0, y0, x1, y1, g]) => [(x0 - cx) * sc, (y0 - cy) * sc, (x1 - cx) * sc, (y1 - cy) * sc, g]), n, out, glyphIds);
 }

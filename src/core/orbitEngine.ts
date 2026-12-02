@@ -27,6 +27,7 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
   const targetPositions = new Float32Array(safeCount * 2);
   const speeds = new Float32Array(safeCount);
   const bands = new Uint8Array(safeCount);
+  const glyphIds = new Uint8Array(safeCount);
   const phases = new Float32Array(safeCount);
 
   let aspect = 1.0, cachedShape = '', cachedAspect = -1, lastIsGlyph = false;
@@ -36,7 +37,7 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
     if (shape === cachedShape && aspect === cachedAspect) return;
     cachedShape = shape;
     cachedAspect = aspect;
-    sampleShapeTargets(shape, safeCount, aspect, targetPositions);
+    sampleShapeTargets(shape, safeCount, aspect, targetPositions, glyphIds);
   }
 
   const isEscaped = (x: number, y: number, glyphMode: boolean): boolean =>
@@ -102,6 +103,9 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
     const stiffness = 15 + gravity * 9, glyphDrag = Math.sqrt(stiffness) * 1.55;
     const ptrActive = pointer.active && Number.isFinite(pointer.x) && Number.isFinite(pointer.y);
     const ptrStrength = clampFinite(pointer.strength, 0, 4, 1);
+    const pvx = clampFinite(pointer.vx ?? 0, -6, 6, 0);
+    const pvy = clampFinite(pointer.vy ?? 0, -6, 6, 0);
+    const hasWake = pvx * pvx + pvy * pvy > 1e-4;
 
     let energySum = 0, escaped = 0;
 
@@ -146,10 +150,22 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
 
       if (ptrActive) {
         const dx = pointer.x - x, dy = pointer.y - y;
-        const dSq = dx * dx + dy * dy + 0.08;
-        const f = (pointer.polarity * ptrStrength * 2.4) / ((dSq + 0.14) * Math.sqrt(dSq));
+        const rawSq = dx * dx + dy * dy;
+        const dSq = rawSq + 0.08;
+        const invDist = 1 / Math.sqrt(dSq);
+        const f = (pointer.polarity * ptrStrength * 2.4 * invDist) / (dSq + 0.14);
         ax += dx * f;
         ay += dy * f;
+        if (hasWake && rawSq < 0.1156) {
+          const wake = (1 - Math.sqrt(rawSq) / 0.34) * 6.5;
+          ax += pvx * wake;
+          ay += pvy * wake;
+        }
+        if (ptrStrength > 1.0) {
+          const curl = ((ptrStrength - 1.0) * pointer.polarity * 1.45 * invDist) / (dSq + 0.18);
+          ax += -dy * curl;
+          ay += dx * curl;
+        }
       }
 
       vx = (vx + ax * dt) * damp;
@@ -198,14 +214,17 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
     escapeRatio = escaped / safeCount;
   }
 
-  function injectChaos(strength: number): number {
+  function applyImpulse(ox: number, oy: number, strength: number, global: boolean): number {
     const s = clampFinite(strength, 0, 3, 1);
+    const cx = clampFinite(ox, -3, 3, 0), cy = clampFinite(oy, -3, 3, 0);
     for (let i = 0; i < safeCount; i += 1) {
       const i2 = i * 2;
-      const x = positions[i2] ?? 0, y = positions[i2 + 1] ?? 0;
-      const r = Math.hypot(x, y), phase = phases[i] ?? 0;
-      const rx = r > 1e-4 ? x / r : Math.cos(phase), ry = r > 1e-4 ? y / r : Math.sin(phase);
-      const rk = (0.95 + rng() * 1.15) * s, tk = (rng() - 0.5) * 1.8 * s;
+      const dx = (positions[i2] ?? 0) - cx, dy = (positions[i2 + 1] ?? 0) - cy;
+      const r = Math.hypot(dx, dy), phase = phases[i] ?? 0;
+      const rx = r > 1e-4 ? dx / r : Math.cos(phase), ry = r > 1e-4 ? dy / r : Math.sin(phase);
+      const att = global ? 1 : 1 / (1 + r * 0.75);
+      const rk = (0.95 + rng() * 1.15) * s * att;
+      const tk = (rng() - 0.5) * (global ? 1.8 : 0.35) * s * att;
       let vx = (velocities[i2] ?? 0) + rx * rk - ry * tk;
       let vy = (velocities[i2 + 1] ?? 0) + ry * rk + rx * tk;
       const sSq = vx * vx + vy * vy;
@@ -216,6 +235,8 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
     return kineticEnergy;
   }
 
-  const snapshot = (): OrbitSnapshot => ({ count: safeCount, positions, speeds, bands, kineticEnergy, escapeRatio });
-  return { setAspect, step, injectChaos, snapshot };
+  const injectChaos = (strength: number): number => applyImpulse(0, 0, strength, true);
+  const pulseAt = (x: number, y: number, strength: number): number => applyImpulse(x, y, strength, false);
+  const snapshot = (): OrbitSnapshot => ({ count: safeCount, positions, speeds, bands, glyphIds, kineticEnergy, escapeRatio });
+  return { setAspect, step, injectChaos, pulseAt, snapshot };
 }

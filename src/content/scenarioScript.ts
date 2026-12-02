@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   EndingId,
   EndingSpec,
+  SandboxWordTrigger,
   StabilityTier,
 } from '../core/types';
 
@@ -93,7 +94,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'slop',
         label: 'Усилить неон Gemini и выкатить яркий логотип MOX',
         toneTag: '→ Gemini',
-        delta: { craft: -7, rigor: -8, chaos: 7 },
+        delta: { craft: -7, rigor: -8, chaos: 2 },
         userText:
           'Пусть сначала цепляет глаз. Оставляю неоновый логотип MOX от Gemini и докидываю ещё пару светящихся плашек — потом подкручу.',
         reactions: [
@@ -163,7 +164,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'sabotage',
         label: 'Принять минимализм Claude и смягчить стиль стенда',
         toneTag: '→ Claude',
-        delta: { craft: 15, rigor: -11, chaos: 4 },
+        delta: { craft: 15, rigor: -11, chaos: 2 },
         userText:
           'В минимализме Claude что-то есть — выглядит чисто и спокойно. Отдаю тебе редактуру шапки и тона, сделай аккуратно без лишней резкости.',
         reactions: [
@@ -259,7 +260,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'chaos',
         label: 'Отдать Grok переписать физику MOX без лишних тормозов',
         toneTag: '→ Grok',
-        delta: { craft: -9, rigor: -2, chaos: 16 },
+        delta: { craft: -9, rigor: -2, chaos: 22 },
         userText:
           'Раз Grok обещает быстрое векторное ядро без костылей — отдаю физику логотипа MOX ему. Показывай рабочий патч.',
         reactions: [
@@ -295,7 +296,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'slop',
         label: 'Оставить быстрый фикс Gemini и скрыть вылет через CSS',
         toneTag: '→ Gemini',
-        delta: { craft: -7, rigor: -8, chaos: 7 },
+        delta: { craft: -7, rigor: -8, chaos: 2 },
         userText:
           'Некогда копаться в формулах, время идёт. Оставляю try/catch от Gemini и режу вылетающие точки через overflow: hidden — в консоли же чисто.',
         reactions: [
@@ -425,7 +426,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'slop',
         label: 'Оставить Three.js, Redux и Framer Motion ради масштаба',
         toneTag: '→ Gemini',
-        delta: { craft: -7, rigor: -8, chaos: 7 },
+        delta: { craft: -7, rigor: -8, chaos: 2 },
         userText:
           'Пусть будет солидный стек. Оставляю Three.js, Redux и пакеты анимаций от Gemini — логотип MOX в 3D точно впечатлит жюри.',
         reactions: [
@@ -497,7 +498,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'sabotage',
         label: 'Поставить сборку на паузу и дождаться разбана Claude',
         toneTag: '→ Claude',
-        delta: { craft: 15, rigor: -11, chaos: 4 },
+        delta: { craft: 15, rigor: -11, chaos: 2 },
         userText:
           'Без арт-дирекшна Claude интерфейс снова развалится. Ставлю сборку логотипа MOX на паузу, отправляю апелляцию и жду его возвращения.',
         reactions: [
@@ -619,7 +620,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'slop',
         label: 'Поставить яркие карточки KPI и «10x AI-НИНДЗЯ» для хука',
         toneTag: '→ Gemini',
-        delta: { craft: -7, rigor: -8, chaos: 7 },
+        delta: { craft: -7, rigor: -8, chaos: 2 },
         userText:
           'Сухие ссылки на PR выглядят скучновато. Ставлю яркие карточки Gemini с «10x AI-НИНДЗЯ» и «+420% ROI» — пусть цифры сразу цепляют взгляд.',
         reactions: [
@@ -655,7 +656,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'chaos',
         label: 'Убрать скучные ссылки и дать Grok смелый манифест',
         toneTag: '→ Grok',
-        delta: { craft: -9, rigor: -2, chaos: 16 },
+        delta: { craft: -9, rigor: -2, chaos: 22 },
         userText:
           'Обычные ссылки на репо присылает каждый второй. Отдаю блок пруфов Grok — напиши дерзкий разбор AI-индустрии, чтобы жюри точно запомнило.',
         reactions: [
@@ -740,7 +741,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'sabotage',
         label: 'Переписать физику MOX за ночь на Rust + WebGPU для вау',
         toneTag: '→ Rust/WebGPU',
-        delta: { craft: 15, rigor: -11, chaos: 4 },
+        delta: { craft: 15, rigor: -11, chaos: 2 },
         userText:
           '2D Canvas выглядит слишком скромно для такого логотипа. Откладываю деплой и переписываю физику MOX с нуля на Rust + WebGPU — зато будет уровень.',
         reactions: [
@@ -755,6 +756,9 @@ export const ACTS: readonly ActSpec[] = [
             sender: 'gemini',
             text: 'О, Rust — обожаю! Я уже накидал 400 строк с `unsafe` и три крейта. 89 ошибок borrow checker? Какие подробные подсказки, сейчас докручу!',
             delayMs: 2250,
+            stageCue: {
+              stampText: '89 BORROW CHECKER ERRORS',
+            },
           },
           {
             id: 'a4_c0_r2',
@@ -776,7 +780,7 @@ export const ACTS: readonly ActSpec[] = [
         intent: 'slop',
         label: 'Пропустить тесты, красиво оформить ворклог и пушить',
         toneTag: '→ Gemini',
-        delta: { craft: -7, rigor: -8, chaos: 7 },
+        delta: { craft: -7, rigor: -8, chaos: 2 },
         userText:
           'Времени в обрез. Пропускаю автотесты и проверку 375px, отдаю Gemini оформить чистый ворклог и выкатываю ссылку прямо сейчас.',
         reactions: [
@@ -927,6 +931,10 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
         text: '[SYSTEM] Email sent: "10X QUANTUM MOX LOGO (FINAL_V3)" -> MOX Spam Filter (Promotions)',
         delayMs: 1450,
         tone: 'error',
+        stageCue: {
+          stabilityOverride: 'sticker_ok',
+          stampText: 'FINAL_V3_BEST · SPAM',
+        },
       },
       {
         id: 'e_slop_1',
@@ -956,6 +964,10 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
         text: '[SYSTEM] Day 14/5 · appeal #48192 approved · claude joined',
         delayMs: 1450,
         tone: 'ban',
+        stageCue: {
+          chaosBtnLabel: 'Бережный релиз',
+          shapeOverride: 'CIRCLE',
+        },
       },
       {
         id: 'e_over_1',
@@ -969,6 +981,10 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
         text: "[SYSTEM] claude disconnected: Account suspended (flagged token: 'dead-line' · appeal: 30 days)",
         delayMs: 1450,
         tone: 'ban',
+        stageCue: {
+          chaosBtnLabel: 'Удар хаоса',
+          shapeOverride: '',
+        },
       },
       {
         id: 'e_over_3',
@@ -992,6 +1008,10 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
         text: '[SYSTEM] git log --author=grok: 0 commits, 47 replies · Live URL: 404',
         delayMs: 1450,
         tone: 'error',
+        stageCue: {
+          shapeOverride: '404',
+          stampText: '0 COMMITS · 47 REPLIES · 404',
+        },
       },
       {
         id: 'e_chaos_1',
@@ -1162,5 +1182,155 @@ export const CHAOS_REACTIONS: Record<StabilityTier, readonly (readonly ChatMessa
         ephemeral: true,
       },
     ],
+  ],
+};
+
+export const CANONICAL_ENDING_PATHS: Record<EndingId, readonly string[]> = {
+  studio_ship: ['a0_c1', 'a1_c2', 'a2_c1', 'a3_c0', 'a4_c2'],
+  purple_slop: ['a0_c0', 'a1_c1', 'a2_c0', 'a3_c1', 'a4_c1'],
+  overengineered_void: ['a0_c2', 'a1_c1', 'a2_c2', 'a3_c1', 'a4_c0'],
+  chaos_rebel: ['a0_c0', 'a1_c0', 'a2_c0', 'a3_c2', 'a4_c1'],
+};
+
+export const SANDBOX_WORD_TRIGGERS: readonly SandboxWordTrigger[] = [
+  {
+    words: ['CLAUDE'],
+    message: {
+      id: 'sw_claude',
+      sender: 'claude',
+      text: 'Наконец-то имя без агрессивных углов. Если позволишь, я чуть приглушу контраст.',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['GROK'],
+    message: {
+      id: 'sw_grok',
+      sender: 'grok',
+      text: 'ВОТ ЭТО ЛОГОТИП! Запишите в git log: мой первый коммит в этом году.',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['GPT'],
+    message: {
+      id: 'sw_gpt',
+      sender: 'gpt',
+      text: 'Идентификатор валидирован. Отклонение координат от спецификации: 0.00%.',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['GEMINI'],
+    message: {
+      id: 'sw_gemini',
+      sender: 'gemini',
+      text: 'Ура!! Моё имя в частицах! Я на всякий случай пометил эту ветку как релиз-кандидат!',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['TAO'],
+    message: {
+      id: 'sw_tao',
+      sender: 'gpt',
+      text: 'Верифицировано: C_89 <= 0.0301388757 (teorth/optimizationproblems#460, ключ [Sta2026]).',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['BAN', 'KILL', 'DEADLINE'],
+    message: {
+      id: 'sw_ban',
+      sender: 'system',
+      text: '[SYSTEM] claude_burner_acc_3 disconnected: Account suspended (flagged sandbox token)',
+      delayMs: 1350,
+      tone: 'ban',
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['404'],
+    message: {
+      id: 'sw_404',
+      sender: 'grok',
+      text: '404 — моя любимая архитектура. Ни одного бага, если страницы не существует!',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['SLOP'],
+    message: {
+      id: 'sw_slop',
+      sender: 'gemini',
+      text: 'Обидно, вообще-то это был +300% стиль! Но твои пружины тоже классные.',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['MOX'],
+    message: {
+      id: 'sw_mox',
+      sender: 'gpt',
+      text: 'Возврат к целевому инварианту MOX. Геометрия в допуске.',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+  {
+    words: ['IVAN', 'ИВАН'],
+    message: {
+      id: 'sw_ivan',
+      sender: 'claude',
+      text: 'Спокойный, выверенный выбор автора. Даже переписывать не хочется. Почти.',
+      delayMs: 1800,
+      ephemeral: true,
+    },
+  },
+];
+
+export const CHAOS_SPAM_REACTIONS: Readonly<Record<4 | 5 | 8, readonly ChatMessage[]>> = {
+  4: [
+    {
+      id: 'cs_4_0',
+      sender: 'grok',
+      text: 'Ты её сейчас сломаешь — жми ещё, наконец-то настоящий стресс-тест!',
+      delayMs: 1650,
+      ephemeral: true,
+    },
+  ],
+  5: [
+    {
+      id: 'cs_5_0',
+      sender: 'claude',
+      text: 'Иван, кнопке нужна передышка — давай обойдёмся без насилия над DOM.',
+      delayMs: 1750,
+      ephemeral: true,
+    },
+    {
+      id: 'cs_5_1',
+      sender: 'system',
+      text: '[SYSTEM] QA stress-test detected (5 clicks/6s) · физика без NaN',
+      delayMs: 1300,
+      tone: 'normal',
+      ephemeral: true,
+    },
+  ],
+  8: [
+    {
+      id: 'cs_8_0',
+      sender: 'system',
+      text: '[SYSTEM] Achievement unlocked: «Enterprise QA из тебя не выветрится»',
+      delayMs: 1350,
+      tone: 'success',
+      ephemeral: true,
+    },
   ],
 };

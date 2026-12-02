@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTS, CHAOS_REACTIONS } from '../../content/scenarioScript';
+import { ACTS, CHAOS_REACTIONS, CHAOS_SPAM_REACTIONS, ENDINGS } from '../../content/scenarioScript';
 import {
   CHAOS_CHAT_COOLDOWN_MS, ENDING_IDS, INITIAL_METRICS, MAX_CHAOS_PER_ACT,
   createInitialState, deriveBuildState, projectSim, simReducer,
@@ -248,5 +248,119 @@ describe('simReducer', () => {
     const c1 = projectSim(act0Full).build;
     const c2 = projectSim(act0Full).build;
     expect(c2.orbit).toBe(c1.orbit);
+  });
+
+  it('allows REWIND(1) from studio_ship to reach chaos_rebel', () => {
+    const shipped = playIntents(['spec', 'spec', 'spec', 'spec', 'spec']);
+    expect(projectSim(shipped).ending?.id).toBe('studio_ship');
+
+    let state = simReducer(shipped, { type: 'REWIND', targetActIndex: 1 });
+    expect(state.choices).toHaveLength(1);
+    const branchIntents: readonly ChoiceIntent[] = ['chaos', 'slop', 'chaos', 'slop'];
+    for (let i = 0; i < branchIntents.length; i += 1) {
+      const choice = ACTS[i + 1]?.choices.find((c) => c.intent === branchIntents[i]);
+      if (!choice) throw new Error(`Missing intent ${branchIntents[i]} in act ${i + 1}`);
+      state = simReducer(state, { type: 'SKIP_REVEAL' });
+      state = simReducer(state, { type: 'CHOOSE', choiceId: choice.id });
+    }
+    expect(projectSim(state).ending?.id).toBe('chaos_rebel');
+  });
+
+  it('sanitizes activeCue on endings so Act 0 Claude brandOverride never leaks into chaos_rebel', () => {
+    let state = playIntents(['sabotage', 'chaos', 'slop', 'chaos', 'slop']);
+    const beforeSkip = projectSim(state);
+    expect(beforeSkip.ending?.id).toBe('chaos_rebel');
+    expect(beforeSkip.build.activeCue.brandOverride).toBeUndefined();
+
+    state = simReducer(state, { type: 'SKIP_REVEAL' });
+    const afterSkip = projectSim(state);
+    expect(afterSkip.ending?.id).toBe('chaos_rebel');
+    expect(afterSkip.build.activeCue.brandOverride).toBeUndefined();
+    expect(afterSkip.build.activeCue.shapeOverride).toBe('404');
+    expect(afterSkip.build.activeCue.stampText).toContain('404');
+  });
+
+  it('surfaces Act 4 a4_c0_r1 stageCue during Act 4 reveal and clears it once ending closing reveals', () => {
+    let state = playIntents(['sabotage', 'slop', 'sabotage', 'slop', 'sabotage']);
+    expect(projectSim(state).ending?.id).toBe('overengineered_void');
+    expect(projectSim(state).build.activeCue.brandOverride).toBeUndefined();
+
+    let sawBorrowStamp = false;
+    let clearedOnClosing = false;
+    const closingFirstId = ENDINGS.overengineered_void.closing[0]?.id;
+
+    while (projectSim(state).isRevealing) {
+      state = simReducer(state, { type: 'REVEAL_NEXT' });
+      const proj = projectSim(state);
+      const lastId = proj.visibleMessages.at(-1)?.id;
+      if (lastId === 'a4_c0_r1') {
+        expect(proj.build.activeCue.stampText).toBe('89 BORROW CHECKER ERRORS');
+        expect(proj.build.activeCue.brandOverride).toBeUndefined();
+        sawBorrowStamp = true;
+      }
+      if (lastId === closingFirstId) {
+        expect(proj.build.activeCue.stampText).toBeUndefined();
+        clearedOnClosing = true;
+      }
+    }
+    expect(sawBorrowStamp).toBe(true);
+    expect(clearedOnClosing).toBe(true);
+  });
+
+  it('deduplicates SANDBOX_WORD_REACT and escalates CHAOS_SPAM across tiers 4 -> 5 -> 8', () => {
+    let state = simReducer(playIntents(['spec', 'spec', 'spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' });
+    const baseLen = projectSim(state).timeline.length;
+
+    state = simReducer(state, { type: 'SANDBOX_WORD_REACT', word: '  claude!! ' });
+    expect(state.triggeredWords).toEqual(['CLAUDE']);
+    expect(state.revealedCount).toBe(baseLen + 1);
+    expect(projectSim(state).visibleMessages.at(-1)?.sender).toBe('claude');
+
+    const dup = simReducer(state, { type: 'SANDBOX_WORD_REACT', word: 'CLAUDE' });
+    expect(dup).toBe(state);
+    const miss = simReducer(state, { type: 'SANDBOX_WORD_REACT', word: 'ZZZZZ' });
+    expect(miss).toBe(state);
+
+    expect(simReducer(state, { type: 'CHAOS_SPAM', count: 3 })).toBe(state);
+    const t4 = simReducer(state, { type: 'CHAOS_SPAM', count: 4 });
+    expect(t4.spamTierHit).toBe(4);
+    expect(t4.revealedCount).toBe(state.revealedCount + CHAOS_SPAM_REACTIONS[4].length);
+    expect(simReducer(t4, { type: 'CHAOS_SPAM', count: 4 })).toBe(t4);
+
+    const t5 = simReducer(t4, { type: 'CHAOS_SPAM', count: 5 });
+    expect(t5.spamTierHit).toBe(5);
+    expect(t5.revealedCount).toBe(t4.revealedCount + CHAOS_SPAM_REACTIONS[5].length);
+
+    const t8 = simReducer(t5, { type: 'CHAOS_SPAM', count: 8 });
+    expect(t8.spamTierHit).toBe(8);
+    expect(t8.revealedCount).toBe(t5.revealedCount + CHAOS_SPAM_REACTIONS[8].length);
+    expect(simReducer(t8, { type: 'CHAOS_SPAM', count: 9 })).toBe(t8);
+
+    const rewound = simReducer(t8, { type: 'REWIND', targetActIndex: 1 });
+    expect(rewound.triggeredWords).toEqual([]);
+    expect(rewound.spamTierHit).toBe(0);
+  });
+
+  it('supports JUMP_ENDING to stream closing banter and UNLOCK_ALL_ENDINGS idempotently', () => {
+    let state = createInitialState();
+    for (const endingId of ENDING_IDS) {
+      const jumped = simReducer(state, { type: 'JUMP_ENDING', endingId });
+      const proj = projectSim(jumped);
+      expect(proj.ending?.id).toBe(endingId);
+      expect(jumped.unlockedEndings).toContain(endingId);
+      expect(jumped.chaosEvents).toEqual([]);
+      expect(jumped.triggeredWords).toEqual([]);
+      expect(jumped.spamTierHit).toBe(0);
+      expect(jumped.runEpoch).toBe(state.runEpoch + 1);
+      expect(proj.isRevealing).toBe(true);
+      expect(proj.timeline.length - jumped.revealedCount).toBe(ENDINGS[endingId].closing.length);
+      expect(proj.nextSpeaker).toBe(ENDINGS[endingId].closing[0]?.sender);
+      state = jumped;
+    }
+
+    const fresh = createInitialState();
+    const all = simReducer(fresh, { type: 'UNLOCK_ALL_ENDINGS' });
+    expect(all.unlockedEndings).toEqual(ENDING_IDS);
+    expect(simReducer(all, { type: 'UNLOCK_ALL_ENDINGS' })).toBe(all);
   });
 });

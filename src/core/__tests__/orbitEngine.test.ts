@@ -173,4 +173,41 @@ describe('orbitEngine', () => {
     expect(meanTargetError(engine.snapshot().positions, expected)).toBeLessThan(0.035);
     expect(engine.snapshot().escapeRatio).toBe(0);
   });
+
+  it('populates per-letter glyphIds for MOX (0,1,2), IVAN (0,1,2,3), and CIRCLE (0) sorted left-to-right', () => {
+    const count = 104;
+    const engine = createOrbitEngine(42, count);
+    engine.setAspect(1.5);
+
+    engine.step(1 / 60, { ...STUDIO_ORBIT, shape: 'MOX' }, IDLE_POINTER);
+    const moxIds = new Set(engine.snapshot().glyphIds);
+    expect([...moxIds].sort((a, b) => a - b)).toEqual([0, 1, 2]);
+
+    engine.step(1 / 60, { ...STUDIO_ORBIT, shape: 'IVAN' }, IDLE_POINTER);
+    const ivanIds = new Set(engine.snapshot().glyphIds);
+    expect([...ivanIds].sort((a, b) => a - b)).toEqual([0, 1, 2, 3]);
+
+    engine.step(1 / 60, { ...STUDIO_ORBIT, shape: 'CIRCLE' }, IDLE_POINTER);
+    const circleIds = new Set(engine.snapshot().glyphIds);
+    expect([...circleIds]).toEqual([0]);
+
+    const targets = new Float32Array(count * 2);
+    const gids = new Uint8Array(count);
+    sampleShapeTargets('MOX', count, 1.5, targets, gids);
+    for (let i = 1; i < count; i += 1) {
+      expect(targets[i * 2]!).toBeGreaterThanOrEqual(targets[(i - 1) * 2]! - 1e-5);
+    }
+  });
+
+  it('raises kineticEnergy on pulseAt(x, y, strength) and keeps coordinates finite', () => {
+    const engine = createOrbitEngine(77, 96);
+    engine.setAspect(1.4);
+    for (let i = 0; i < 90; i += 1) engine.step(1 / 60, STUDIO_ORBIT, IDLE_POINTER);
+    const baseline = engine.snapshot().kineticEnergy;
+
+    const pulsed = engine.pulseAt(0.25, -0.1, 1.1);
+    expect(Number.isFinite(pulsed)).toBe(true);
+    expect(pulsed).toBeGreaterThan(baseline * 2.0);
+    expect(engine.snapshot().kineticEnergy).toBe(pulsed);
+  });
 });

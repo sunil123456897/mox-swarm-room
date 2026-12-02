@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { ACTS, AGENTS, CHAOS_REACTIONS, ENDINGS } from '../../content/scenarioScript';
+import {
+  ACTS, AGENTS, CANONICAL_ENDING_PATHS, CHAOS_REACTIONS, CHAOS_SPAM_REACTIONS, ENDINGS, SANDBOX_WORD_TRIGGERS,
+} from '../../content/scenarioScript';
 import {
   AUTHOR,
+  MOX_BRIDGE_ITEMS,
   STACK_ITEMS,
   THREE_REASONS,
   VERIFIED_PROOFS,
   WORKFLOW_SECTIONS,
 } from '../../content/siteContent';
-import { ENDING_IDS, INITIAL_METRICS, resolveEnding } from '../simReducer';
-import type { EndingId, SimMetrics, StabilityTier } from '../types';
+import { ENDING_IDS, INITIAL_METRICS, computePathMatrix, resolveEnding } from '../simReducer';
+import type { ChoiceIntent, EndingId, SimMetrics, StabilityTier } from '../types';
 
 const FORBIDDEN_RE =
   /softclub|софтклуб|би-лоджик|ерип|dlia dashi|c:\\users\\|\/users\/|todo|lorem ipsum/i;
@@ -54,54 +57,73 @@ describe('scenarioScript & siteContent integrity', () => {
     }
   });
 
-  it('reaches all 4 endings cleanly and balanced across all 243 paths', () => {
-    const counts: Record<EndingId, number> = {
-      studio_ship: 0,
-      purple_slop: 0,
-      overengineered_void: 0,
-      chaos_rebel: 0,
-    };
-
-    function walk(actIndex: number, metrics: SimMetrics): void {
-      if (actIndex === ACTS.length) {
-        const ending = resolveEnding(metrics);
-        counts[ending] += 1;
-        return;
-      }
-      const act = ACTS[actIndex];
-      if (!act) return;
-      for (const choice of act.choices) {
-        walk(actIndex + 1, {
-          craft: clamp(metrics.craft + (choice.delta.craft ?? 0)),
-          rigor: clamp(metrics.rigor + (choice.delta.rigor ?? 0)),
-          chaos: clamp(metrics.chaos + (choice.delta.chaos ?? 0)),
-        });
-      }
-    }
-
-    walk(0, INITIAL_METRICS);
-
+  it('reaches all 4 endings cleanly with Option B balance across all 243 paths', () => {
+    const counts = computePathMatrix();
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
     expect(total).toBe(243);
 
-    for (const id of ENDING_IDS) {
-      expect(ENDINGS[id].id).toBe(id);
-      expect(counts[id]).toBeGreaterThanOrEqual(15);
-      expect(counts[id]).toBeLessThanOrEqual(160);
+    for (const id of ENDING_IDS) expect(ENDINGS[id].id).toBe(id);
+    expect(counts.studio_ship).toBeGreaterThanOrEqual(15);
+    expect(counts.purple_slop).toBeGreaterThanOrEqual(40);
+    expect(counts.overengineered_void).toBeGreaterThanOrEqual(40);
+    expect(counts.chaos_rebel).toBeLessThanOrEqual(120);
+  });
+
+  it('resolves all 4 pure roleplay paths and CANONICAL_ENDING_PATHS accurately', () => {
+    const evalIntents = (intents: readonly ChoiceIntent[]): EndingId => {
+      let m: SimMetrics = { ...INITIAL_METRICS };
+      intents.forEach((intent, idx) => {
+        const choice = ACTS[idx]?.choices.find((c) => c.intent === intent);
+        expect(choice, `intent ${intent} in act ${idx}`).toBeDefined();
+        m = {
+          craft: clamp(m.craft + (choice?.delta.craft ?? 0)),
+          rigor: clamp(m.rigor + (choice?.delta.rigor ?? 0)),
+          chaos: clamp(m.chaos + (choice?.delta.chaos ?? 0)),
+        };
+      });
+      return resolveEnding(m);
+    };
+
+    expect(evalIntents(['spec', 'spec', 'spec', 'spec', 'spec'])).toBe('studio_ship');
+    expect(evalIntents(['slop', 'slop', 'slop', 'slop', 'slop'])).toBe('purple_slop');
+    expect(evalIntents(['sabotage', 'slop', 'sabotage', 'slop', 'sabotage'])).toBe('overengineered_void');
+    expect(evalIntents(['slop', 'chaos', 'slop', 'chaos', 'slop'])).toBe('chaos_rebel');
+
+    for (const endingId of ENDING_IDS) {
+      const path = CANONICAL_ENDING_PATHS[endingId];
+      expect(path).toHaveLength(ACTS.length);
+      let m: SimMetrics = { ...INITIAL_METRICS };
+      path.forEach((choiceId, idx) => {
+        const choice = ACTS[idx]?.choices.find((c) => c.id === choiceId);
+        expect(choice, `canonical choice ${choiceId} in act ${idx}`).toBeDefined();
+        m = {
+          craft: clamp(m.craft + (choice?.delta.craft ?? 0)),
+          rigor: clamp(m.rigor + (choice?.delta.rigor ?? 0)),
+          chaos: clamp(m.chaos + (choice?.delta.chaos ?? 0)),
+        };
+      });
+      expect(resolveEnding(m)).toBe(endingId);
     }
   });
 
   it('passes privacy, stereotype, and Grok-confession hygiene scan across all authored data', () => {
+    expect(SANDBOX_WORD_TRIGGERS.length).toBeGreaterThanOrEqual(8);
+    expect(CHAOS_SPAM_REACTIONS[4].length).toBeGreaterThanOrEqual(1);
+    expect(CHAOS_SPAM_REACTIONS[5].length).toBeGreaterThanOrEqual(1);
+    expect(CHAOS_SPAM_REACTIONS[8].length).toBeGreaterThanOrEqual(1);
     const corpus = JSON.stringify({
       AGENTS,
       ACTS,
       ENDINGS,
       CHAOS_REACTIONS,
+      SANDBOX_WORD_TRIGGERS,
+      CHAOS_SPAM_REACTIONS,
       AUTHOR,
       THREE_REASONS,
       VERIFIED_PROOFS,
       WORKFLOW_SECTIONS,
       STACK_ITEMS,
+      MOX_BRIDGE_ITEMS,
     });
     expect(corpus).not.toMatch(FORBIDDEN_RE);
     expect(corpus).not.toMatch(STALE_STEREOTYPE_RE);
