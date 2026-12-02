@@ -5,7 +5,20 @@ export type StabilityTier = 'fragile' | 'recovering' | 'rock_solid';
 export type EndingId = 'studio_ship' | 'purple_slop' | 'overengineered_void' | 'chaos_rebel';
 export type VisualTheme = 'slop' | 'cleanup' | 'austere' | 'studio' | 'collapsed';
 export type LayerStatus = 'pending' | 'ok' | 'slop' | 'sabotage' | 'chaos';
+export type ChoiceIntent = 'spec' | 'slop' | 'sabotage' | 'chaos';
+export type ProofsMode = 'hidden' | 'verified' | 'fake_hype' | 'broken_404';
 export type AudioCue = 'msg' | 'choice' | 'chaos' | 'ending' | 'mutate';
+
+export interface StageCue {
+  readonly chaosBtnLabel?: string;
+  readonly chaosBtnDisabled?: boolean;
+  readonly brandOverride?: string;
+  readonly shapeOverride?: string;
+  readonly stabilityOverride?: 'nan' | 'sticker_ok' | 'hidden' | 'normal';
+  readonly stampText?: string;
+  readonly autoChaosImpulse?: number;
+  readonly autoChaosMsgId?: string;
+}
 
 export interface BuildLayerPill {
   readonly id: string;
@@ -30,10 +43,12 @@ export interface ChatMessage {
   readonly delayMs: number;
   readonly tone?: 'normal' | 'error' | 'ban' | 'success';
   readonly ephemeral?: true;
+  readonly stageCue?: StageCue;
 }
 
 export interface ChoiceOption {
   readonly id: string;
+  readonly intent: ChoiceIntent;
   readonly label: string;
   readonly toneTag: string;
   readonly delta: Readonly<Partial<SimMetrics>>;
@@ -84,7 +99,8 @@ export type SimAction =
   | { readonly type: 'RESTART' };
 
 export interface OrbitParams {
-  readonly mode: 'slop' | 'orbit' | 'resonance';
+  readonly mode: 'slop' | 'orbit' | 'resonance' | 'glyph';
+  readonly shape?: string;
   readonly gravity: number;
   readonly swirl: number;
   readonly damping: number;
@@ -105,7 +121,9 @@ export interface BuildVisualState {
   readonly patchNote: string;
   readonly layers: readonly BuildLayerPill[];
   readonly kpiMode: 'fake_slop' | 'verified_studio';
+  readonly proofsMode: ProofsMode;
   readonly proofsRevealed: boolean;
+  readonly activeCue: StageCue;
   readonly sandboxUnlocked: boolean;
   readonly orbit: OrbitParams;
 }

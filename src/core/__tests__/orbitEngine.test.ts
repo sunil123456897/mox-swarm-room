@@ -1,17 +1,31 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeLogoText, sampleShapeTargets } from '../glyphTargets';
 import { createOrbitEngine } from '../orbitEngine';
 import { deriveBuildState } from '../simReducer';
-import type { PointerField } from '../types';
+import type { OrbitParams, PointerField } from '../types';
 
 const IDLE_POINTER: PointerField = { active: false, x: 0, y: 0, polarity: 1, strength: 0 };
 const SLOP_ORBIT = deriveBuildState({ craft: 30, rigor: 30, chaos: 50 }, 0, null).orbit;
 const STUDIO_ORBIT = deriveBuildState({ craft: 90, rigor: 90, chaos: 10 }, 5, 'studio_ship').orbit;
+const RESONANCE_ORBIT: OrbitParams = {
+  mode: 'resonance', gravity: 1.48, swirl: 0.94, damping: 0.945, jitter: 0.025,
+  containment: 0.97, palette: ['#5eead4', '#38bdf8', '#f5d0a9'], speedScale: 1.0,
+};
 
 function meanDistanceTo(positions: Float32Array, tx: number, ty: number): number {
   const count = positions.length / 2;
   let sum = 0;
   for (let i = 0; i < count; i += 1) {
     sum += Math.hypot((positions[i * 2] ?? 0) - tx, (positions[i * 2 + 1] ?? 0) - ty);
+  }
+  return sum / count;
+}
+
+function meanTargetError(positions: Float32Array, targets: Float32Array): number {
+  const count = positions.length / 2;
+  let sum = 0;
+  for (let i = 0; i < count; i += 1) {
+    sum += Math.hypot((positions[i * 2] ?? 0) - (targets[i * 2] ?? 0), (positions[i * 2 + 1] ?? 0) - (targets[i * 2 + 1] ?? 0));
   }
   return sum / count;
 }
@@ -46,24 +60,31 @@ describe('orbitEngine', () => {
     for (const s of snap.speeds) expect(Number.isFinite(s)).toBe(true);
   });
 
-  it('separates slop escapeRatio (> 0.15) from studio containment (=== 0) with live motion', () => {
+  it('separates slop escapeRatio (> 0.15) from studio and resonance containment (=== 0) with live motion', () => {
     const slopEngine = createOrbitEngine(42, 84);
     const studioEngine = createOrbitEngine(42, 84);
+    const resEngine = createOrbitEngine(42, 84);
     slopEngine.setAspect(1.4);
     studioEngine.setAspect(1.4);
+    resEngine.setAspect(1.4);
 
     for (let i = 0; i < 120; i += 1) {
       slopEngine.step(1 / 60, SLOP_ORBIT, IDLE_POINTER);
       studioEngine.step(1 / 60, STUDIO_ORBIT, IDLE_POINTER);
+      resEngine.step(1 / 60, RESONANCE_ORBIT, IDLE_POINTER);
     }
 
     const slopSnap = slopEngine.snapshot();
     const studioSnap = studioEngine.snapshot();
-    const meanSpeed = studioSnap.speeds.reduce((sum, s) => sum + s, 0) / studioSnap.speeds.length;
+    const resSnap = resEngine.snapshot();
+    const studioMeanSpeed = studioSnap.speeds.reduce((sum, s) => sum + s, 0) / studioSnap.speeds.length;
+    const resMeanSpeed = resSnap.speeds.reduce((sum, s) => sum + s, 0) / resSnap.speeds.length;
 
     expect(slopSnap.escapeRatio).toBeGreaterThan(0.15);
     expect(studioSnap.escapeRatio).toBe(0);
-    expect(meanSpeed).toBeGreaterThan(0.08);
+    expect(studioMeanSpeed).toBeGreaterThan(0.005);
+    expect(resSnap.escapeRatio).toBe(0);
+    expect(resMeanSpeed).toBeGreaterThan(0.08);
   });
 
   it('pulls particles closer on polarity +1 and repels on polarity -1', () => {
@@ -93,6 +114,63 @@ describe('orbitEngine', () => {
 
     for (let i = 0; i < 120; i += 1) engine.step(1 / 60, STUDIO_ORBIT, IDLE_POINTER);
     expect(engine.snapshot().kineticEnergy).toBeLessThan(spiked * 0.5);
+    expect(engine.snapshot().escapeRatio).toBe(0);
+  });
+
+  it('converges particles tightly onto the MOX glyph targets in glyph mode', () => {
+    const count = 96;
+    const aspect = 1.45;
+    const engine = createOrbitEngine(42, count);
+    engine.setAspect(aspect);
+    for (let i = 0; i < 150; i += 1) engine.step(1 / 60, STUDIO_ORBIT, IDLE_POINTER);
+
+    const expected = new Float32Array(count * 2);
+    sampleShapeTargets('MOX', count, aspect, expected);
+    const err = meanTargetError(engine.snapshot().positions, expected);
+
+    expect(err).toBeLessThan(0.03);
+    expect(engine.snapshot().escapeRatio).toBe(0);
+  });
+
+  it('morphs cleanly across CIRCLE, 404, and Cyrillic custom words like ИВАН', () => {
+    const count = 96;
+    const aspect = 1.5;
+    const engine = createOrbitEngine(7, count);
+    engine.setAspect(aspect);
+    const expected = new Float32Array(count * 2);
+
+    expect(normalizeLogoText('  иван!!  ')).toBe('ИВАН');
+    expect(normalizeLogoText('!!!')).toBe('MOX');
+    expect(normalizeLogoText('ABCDEFGHIJ')).toBe('ABCDEFGH');
+
+    for (const shape of ['CIRCLE', '404', 'ИВАН'] as const) {
+      const params: OrbitParams = { ...STUDIO_ORBIT, shape };
+      for (let i = 0; i < 150; i += 1) engine.step(1 / 60, params, IDLE_POINTER);
+      sampleShapeTargets(shape, count, aspect, expected);
+      for (const v of expected) expect(Number.isFinite(v)).toBe(true);
+      expect(meanTargetError(engine.snapshot().positions, expected)).toBeLessThan(0.035);
+    }
+  });
+
+  it('explodes MOX letters on injectChaos and snaps back cleanly onto targets', () => {
+    const count = 96;
+    const aspect = 1.4;
+    const engine = createOrbitEngine(55, count);
+    engine.setAspect(aspect);
+    const expected = new Float32Array(count * 2);
+    sampleShapeTargets('MOX', count, aspect, expected);
+
+    for (let i = 0; i < 120; i += 1) engine.step(1 / 60, STUDIO_ORBIT, IDLE_POINTER);
+    const settledErr = meanTargetError(engine.snapshot().positions, expected);
+    expect(settledErr).toBeLessThan(0.03);
+
+    engine.injectChaos(1.6);
+    for (let i = 0; i < 12; i += 1) engine.step(1 / 60, STUDIO_ORBIT, IDLE_POINTER);
+    const explodedErr = meanTargetError(engine.snapshot().positions, expected);
+    expect(explodedErr).toBeGreaterThan(settledErr * 4);
+
+    for (let i = 0; i < 150; i += 1) engine.step(1 / 60, STUDIO_ORBIT, IDLE_POINTER);
+    expect(meanTargetError(engine.snapshot().positions, expected)).toBeLessThan(0.035);
     expect(engine.snapshot().escapeRatio).toBe(0);
   });
 });

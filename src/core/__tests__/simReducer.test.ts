@@ -4,13 +4,25 @@ import {
   CHAOS_CHAT_COOLDOWN_MS, ENDING_IDS, INITIAL_METRICS, MAX_CHAOS_PER_ACT,
   createInitialState, deriveBuildState, projectSim, simReducer,
 } from '../simReducer';
-import type { EndingId, SimState } from '../types';
+import type { ChoiceIntent, EndingId, SimState } from '../types';
 
 function playChoiceIndices(indices: readonly number[], initial?: SimState): SimState {
   let state = initial ?? createInitialState();
   for (let i = 0; i < indices.length; i += 1) {
     const choice = ACTS[i]?.choices[indices[i] ?? 0];
     if (!choice) throw new Error(`Missing choice in act ${i}`);
+    state = simReducer(state, { type: 'SKIP_REVEAL' });
+    state = simReducer(state, { type: 'CHOOSE', choiceId: choice.id });
+  }
+  return state;
+}
+
+function playIntents(intents: readonly ChoiceIntent[], initial?: SimState): SimState {
+  let state = initial ?? createInitialState();
+  for (let i = 0; i < intents.length; i += 1) {
+    const intent = intents[i];
+    const choice = ACTS[i]?.choices.find((c) => c.intent === intent);
+    if (!choice) throw new Error(`Missing intent "${intent}" in act ${i}`);
     state = simReducer(state, { type: 'SKIP_REVEAL' });
     state = simReducer(state, { type: 'CHOOSE', choiceId: choice.id });
   }
@@ -107,13 +119,19 @@ describe('simReducer', () => {
   it('satisfies deriveBuildState start and finish invariants with finite OrbitParams', () => {
     const start = deriveBuildState(INITIAL_METRICS, 0, null);
     expect(start.theme).toBe('slop');
+    expect(start.orbit.mode).toBe('slop');
+    expect(start.orbit.shape).toBe('MOX_BROKEN');
     expect(start.kpiMode).toBe('fake_slop');
+    expect(start.proofsMode).toBe('hidden');
     expect(start.proofsRevealed).toBe(false);
     expect(start.sandboxUnlocked).toBe(false);
 
     const finish = deriveBuildState({ craft: 88, rigor: 86, chaos: 12 }, 5, 'studio_ship');
     expect(finish.theme).toBe('studio');
+    expect(finish.orbit.mode).toBe('glyph');
+    expect(finish.orbit.shape).toBe('MOX');
     expect(finish.kpiMode).toBe('verified_studio');
+    expect(finish.proofsMode).toBe('verified');
     expect(finish.proofsRevealed).toBe(true);
     expect(finish.sandboxUnlocked).toBe(true);
 
@@ -124,42 +142,111 @@ describe('simReducer', () => {
     }
   });
 
-  it('mutates layers, patchNote, theme, and orbit params immediately on Act choices', () => {
+  it('classifies choices strictly by choice.intent regardless of shuffled button index', () => {
     const start = projectSim(createInitialState()).build;
     expect(start.layers).toHaveLength(5);
     expect(start.layers.every((l) => l.status === 'pending')).toBe(true);
+    expect(start.orbit.shape).toBe('MOX_BROKEN');
 
-    const act1Ok = projectSim(playChoiceIndices([0])).build;
-    expect(act1Ok.theme).toBe('cleanup');
-    expect(act1Ok.actProgress).toBe(1);
-    expect(act1Ok.layers[0]?.status).toBe('ok');
-    expect(act1Ok.layers[1]?.status).toBe('pending');
-    expect(act1Ok.patchNote).not.toBe(start.patchNote);
-    expect(act1Ok.headline).toContain('СЛОЙ 1');
+    const act1Spec = projectSim(simReducer(playIntents(['spec']), { type: 'SKIP_REVEAL' })).build;
+    expect(act1Spec.theme).toBe('cleanup');
+    expect(act1Spec.layers[0]?.status).toBe('ok');
+    expect(act1Spec.orbit.mode).toBe('glyph');
+    expect(act1Spec.orbit.shape).toBe('MOX');
+    expect(act1Spec.headline).toContain('СЛОЙ 1');
 
-    const act1Sabotage = projectSim(playChoiceIndices([2])).build;
+    const act1Sabotage = projectSim(simReducer(playIntents(['sabotage']), { type: 'SKIP_REVEAL' })).build;
     expect(act1Sabotage.theme).toBe('austere');
     expect(act1Sabotage.layers[0]?.status).toBe('sabotage');
+    expect(act1Sabotage.orbit.shape).toBe('CIRCLE');
     expect(act1Sabotage.patchNote).toContain('Claude');
 
-    const act2Chaos = projectSim(playChoiceIndices([0, 2])).build;
+    const act2Chaos = projectSim(simReducer(playIntents(['spec', 'chaos']), { type: 'SKIP_REVEAL' })).build;
     expect(act2Chaos.theme).toBe('collapsed');
     expect(act2Chaos.layers[0]?.status).toBe('ok');
     expect(act2Chaos.layers[1]?.status).toBe('chaos');
+    expect(act2Chaos.orbit.shape).toBe('404');
     expect(act2Chaos.patchNote).toContain('Grok');
 
-    const act4Ok = projectSim(playChoiceIndices([0, 0, 0, 0])).build;
-    expect(act4Ok.theme).toBe('studio');
-    expect(act4Ok.orbit.containment).toBeGreaterThan(act1Ok.orbit.containment);
-    expect(act4Ok.orbit.jitter).toBeLessThan(act1Ok.orbit.jitter);
+    const act3Spec = projectSim(simReducer(playIntents(['spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' })).build;
+    expect(act3Spec.theme).toBe('studio');
+    expect(act3Spec.orbit.mode).toBe('glyph');
+    expect(act3Spec.orbit.shape).toBe('MOX');
+    expect(act3Spec.orbit.containment).toBeGreaterThan(act1Spec.orbit.containment);
+    expect(act3Spec.orbit.jitter).toBeLessThan(act1Spec.orbit.jitter);
   });
 
-  it('preserves OrbitParams reference identity across REVEAL_NEXT in Act 3 studio theme', () => {
-    const afterChoice = playChoiceIndices([0, 0, 0]);
+  it('folds live activeCue DOM gags across Act 0, Act 1, and Act 2 reveals', () => {
+    // Act 0 opening: Claude renames chaos button and forces CIRCLE override
+    let s0 = createInitialState();
+    let sawClaudeEdit = false;
+    while (projectSim(s0).isRevealing) {
+      s0 = simReducer(s0, { type: 'REVEAL_NEXT' });
+      const { activeCue, orbit } = projectSim(s0).build;
+      if (activeCue.chaosBtnLabel && activeCue.shapeOverride === 'CIRCLE') {
+        sawClaudeEdit = true;
+        expect(orbit.shape).toBe('CIRCLE');
+      }
+    }
+    expect(sawClaudeEdit).toBe(true);
+
+    // Act 1 opening: NaN + autoChaosImpulse -> Gemini sticker_ok
+    let s1 = playIntents(['spec']);
+    let sawNan = false;
+    let sawStickerOk = false;
+    while (projectSim(s1).isRevealing) {
+      s1 = simReducer(s1, { type: 'REVEAL_NEXT' });
+      const cue = projectSim(s1).build.activeCue;
+      if (cue.stabilityOverride === 'nan') {
+        sawNan = true;
+        expect(cue.autoChaosImpulse).toBeGreaterThan(0);
+        expect(typeof cue.autoChaosMsgId).toBe('string');
+      }
+      if (sawNan && cue.stabilityOverride === 'sticker_ok') sawStickerOk = true;
+    }
+    expect(sawNan).toBe(true);
+    expect(sawStickerOk).toBe(true);
+
+    // Act 2 opening: Claude disables chaos button -> account ban restores it
+    let s2 = playIntents(['spec', 'spec']);
+    let sawDisabled = false;
+    let sawRestored = false;
+    while (projectSim(s2).isRevealing) {
+      s2 = simReducer(s2, { type: 'REVEAL_NEXT' });
+      const cue = projectSim(s2).build.activeCue;
+      if (cue.chaosBtnDisabled === true) sawDisabled = true;
+      if (sawDisabled && cue.chaosBtnDisabled === false) sawRestored = true;
+    }
+    expect(sawDisabled).toBe(true);
+    expect(sawRestored).toBe(true);
+  });
+
+  it('derives diegetic Act 3 (4th act) proofsMode for verified, fake_hype, and broken_404', () => {
+    const verified = projectSim(simReducer(playIntents(['spec', 'spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' })).build;
+    expect(verified.proofsMode).toBe('verified');
+    expect(verified.proofsRevealed).toBe(true);
+
+    const fakeHype = projectSim(simReducer(playIntents(['spec', 'spec', 'spec', 'slop']), { type: 'SKIP_REVEAL' })).build;
+    expect(fakeHype.proofsMode).toBe('fake_hype');
+    expect(fakeHype.proofsRevealed).toBe(false);
+
+    const broken404 = projectSim(simReducer(playIntents(['spec', 'spec', 'spec', 'chaos']), { type: 'SKIP_REVEAL' })).build;
+    expect(broken404.proofsMode).toBe('broken_404');
+    expect(broken404.proofsRevealed).toBe(false);
+  });
+
+  it('preserves strict OrbitParams reference identity across REVEAL_NEXT in studio and shapeOverride states', () => {
+    const afterChoice = playIntents(['spec', 'spec', 'spec']);
     const afterReveal = simReducer(afterChoice, { type: 'REVEAL_NEXT' });
     const p1 = projectSim(afterChoice);
     const p2 = projectSim(afterReveal);
     expect(p1.build.theme).toBe('studio');
     expect(p2.build.orbit).toBe(p1.build.orbit);
+
+    // Also verify reference stability while activeCue.shapeOverride is active
+    const act0Full = simReducer(createInitialState(), { type: 'SKIP_REVEAL' });
+    const c1 = projectSim(act0Full).build;
+    const c2 = projectSim(act0Full).build;
+    expect(c2.orbit).toBe(c1.orbit);
   });
 });

@@ -5,7 +5,7 @@ import type { OrbitEngine, OrbitParams, PointerField } from '../core/types';
 export interface OrbitCanvasHandle { injectChaos(strength: number): number; }
 export interface OrbitCanvasProps { params: OrbitParams; isActive: boolean; isPaused: boolean; polarity: 1 | -1; ref?: Ref<OrbitCanvasHandle>; }
 
-const PARTICLE_COUNT = 52;
+const PARTICLE_COUNT = 104;
 const RINGS = [0.26, 0.48, 0.68, 0.78] as const;
 const TAU = Math.PI * 2;
 
@@ -28,7 +28,7 @@ export function OrbitCanvas({ params, isActive, isPaused, polarity, ref }: Orbit
     paramsRef.current = params;
     if (changed && pausedRef.current) {
       const engine = getEngine();
-      for (let k = 0; k < 18; k++) engine.step(1 / 60, params, pointerRef.current);
+      for (let k = 0; k < 24; k++) engine.step(1 / 60, params, pointerRef.current);
     }
     drawRef.current?.();
   }, [params]);
@@ -64,6 +64,17 @@ export function OrbitCanvas({ params, isActive, isPaused, polarity, ref }: Orbit
       if (cur.mode === 'slop') {
         const rx = Math.min(w * 0.44, 0.78 * sc), ry = Math.min(h * 0.42, 0.78 * sc);
         ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)'; ctx.setLineDash([6, 5]); ctx.strokeRect(cx - rx, cy - ry, rx * 2, ry * 2);
+      } else if (cur.mode === 'glyph') {
+        const rx = Math.min(w * 0.44, 1.38 * sc), ry = Math.min(h * 0.39, 0.72 * sc), t = compact ? 9 : 13;
+        ctx.strokeStyle = 'rgba(216,224,236,0.14)';
+        ctx.beginPath();
+        ctx.moveTo(cx - rx, cy - ry + t); ctx.lineTo(cx - rx, cy - ry); ctx.lineTo(cx - rx + t, cy - ry);
+        ctx.moveTo(cx + rx - t, cy - ry); ctx.lineTo(cx + rx, cy - ry); ctx.lineTo(cx + rx, cy - ry + t);
+        ctx.moveTo(cx - rx, cy + ry - t); ctx.lineTo(cx - rx, cy + ry); ctx.lineTo(cx - rx + t, cy + ry);
+        ctx.moveTo(cx + rx - t, cy + ry); ctx.lineTo(cx + rx, cy + ry); ctx.lineTo(cx + rx, cy + ry - t);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(216,224,236,0.07)';
+        ctx.beginPath(); ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8); ctx.stroke();
       } else {
         for (let i = 0; i < RINGS.length; i++) {
           ctx.beginPath(); ctx.arc(cx, cy, (RINGS[i] ?? 0.78) * sc, 0, TAU);
@@ -74,19 +85,19 @@ export function OrbitCanvas({ params, isActive, isPaused, polarity, ref }: Orbit
       }
       ctx.restore();
 
-      const baseR = compact ? 1.6 : 1.9;
+      const isGlyph = cur.mode === 'glyph', isSlop = cur.mode === 'slop';
+      const baseR = compact ? (isGlyph ? 1.45 : 1.55) : (isGlyph ? 1.75 : 1.9), maxR = isGlyph ? 3.3 : 3.7;
       for (let i = 0; i < count; i++) {
         sxy[i * 2] = cx + (pos[i * 2] ?? 0) * sc; sxy[i * 2 + 1] = cy + (pos[i * 2 + 1] ?? 0) * sc;
-        const rawR = baseR + (snap.speeds[i] ?? 0) * 0.85; sr[i] = rawR < 3.8 ? rawR : 3.8;
+        const rawR = baseR + (snap.speeds[i] ?? 0) * 0.75; sr[i] = rawR < maxR ? rawR : maxR;
       }
 
-      const isSlop = cur.mode === 'slop';
-      const linkDist = isSlop ? 0.34 : cur.mode === 'resonance' ? 0.28 : 0.23;
+      const linkDist = isGlyph ? 0.145 : isSlop ? 0.30 : cur.mode === 'resonance' ? 0.27 : 0.23;
       const linkSq = linkDist * linkDist, nearSq = linkSq * 0.42;
-      ctx.lineWidth = isSlop ? 1.15 : 0.85;
+      ctx.lineWidth = isSlop ? 1.15 : isGlyph ? 1.0 : 0.85;
       // 2 batched stroke passes (near + outer links; zero sqrt, zero string allocs)
       for (let pass = 0; pass < 2; pass++) {
-        ctx.strokeStyle = pass === 0 ? (isSlop ? 'rgba(217,70,239,0.26)' : 'rgba(214,226,240,0.18)') : (isSlop ? 'rgba(56,189,248,0.15)' : 'rgba(214,226,240,0.08)');
+        ctx.strokeStyle = pass === 0 ? (isSlop ? 'rgba(217,70,239,0.26)' : isGlyph ? 'rgba(214,226,240,0.26)' : 'rgba(214,226,240,0.18)') : (isSlop ? 'rgba(56,189,248,0.15)' : isGlyph ? 'rgba(214,226,240,0.11)' : 'rgba(214,226,240,0.08)');
         ctx.beginPath();
         for (let i = 0; i < count; i++) {
           const i2 = i * 2, x1 = pos[i2] ?? 0, y1 = pos[i2 + 1] ?? 0, sx1 = sxy[i2] ?? 0, sy1 = sxy[i2 + 1] ?? 0;
@@ -100,15 +111,16 @@ export function OrbitCanvas({ params, isActive, isPaused, polarity, ref }: Orbit
       }
 
       // 6 batched fill passes (3 color bands x [halo, core])
+      const haloMult = isGlyph ? 2.75 : 3.1;
       for (let band = 0; band < 3; band++) {
         ctx.fillStyle = cur.palette[band] ?? cur.palette[0];
         for (let p = 0; p < 2; p++) {
           ctx.globalAlpha = p === 0 ? 0.16 : 0.92;
-          const mult = p === 0 ? 3.1 : 1;
+          const mult = p === 0 ? haloMult : 1;
           ctx.beginPath();
           for (let i = 0; i < count; i++) {
             if (bands[i] !== band) continue;
-            const sx = sxy[i * 2] ?? 0, sy = sxy[i * 2 + 1] ?? 0, r = (sr[i] ?? 1.8) * mult;
+            const sx = sxy[i * 2] ?? 0, sy = sxy[i * 2 + 1] ?? 0, r = (sr[i] ?? 1.7) * mult;
             ctx.moveTo(sx + r, sy); ctx.arc(sx, sy, r, 0, TAU);
           }
           ctx.fill();
@@ -161,7 +173,7 @@ export function OrbitCanvas({ params, isActive, isPaused, polarity, ref }: Orbit
 
   return (
     <canvas
-      ref={canvasRef} aria-label="Интерактивная симуляция орбит роя" role="img"
+      ref={canvasRef} aria-label="Интерактивная физическая сцена логотипа роя" role="img"
       className="block h-full w-full touch-none select-none cursor-crosshair"
       onPointerMove={(e) => setPointer(e, true, e.buttons > 0 ? 1.35 : 0.72)}
       onPointerDown={(e) => setPointer(e, true, 1.35)} onPointerUp={(e) => setPointer(e, true, 0.72)}

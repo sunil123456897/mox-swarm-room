@@ -1,4 +1,4 @@
-import { AUTHOR, STACK_ITEMS, VERIFIED_PROOFS, WORKFLOW_SECTIONS } from '../content/siteContent';
+import { AUTHOR, STACK_ITEMS, THREE_REASONS, VERIFIED_PROOFS, WORKFLOW_SECTIONS } from '../content/siteContent';
 
 export interface InfoTabViewProps {
   tab: 'workflow' | 'stack';
@@ -67,6 +67,20 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
             </a>
           </div>
         </header>
+
+        <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.015em] text-[var(--ink)]">
+            3 причины работать со мной
+          </h2>
+          <ol className="mt-3 space-y-2.5">
+            {THREE_REASONS.map((reason, idx) => (
+              <li key={reason} className="flex gap-3 max-w-[68ch] text-sm leading-relaxed text-[var(--ink)]">
+                <span className="pt-0.5 font-mono text-xs font-medium text-[var(--accent)] tabular-nums">0{idx + 1}</span>
+                <span>{reason}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
 
         <div className="space-y-8">
           {WORKFLOW_SECTIONS.map((block) => (

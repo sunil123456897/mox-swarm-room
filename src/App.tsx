@@ -98,12 +98,13 @@ export default function App() {
     tabRefs.current[nextIdx]?.focus();
   };
 
-  const brandClass = 'order-1 shrink-0 whitespace-nowrap font-display text-sm font-bold tracking-[0.04em] text-[var(--ink)] sm:text-base';
+  const brandText = projection.build.activeCue.brandOverride || 'SWARM ROOM';
+  const brandClass = `order-1 min-w-0 flex-1 truncate font-display text-sm font-bold tracking-[0.04em] sm:flex-initial sm:max-w-[200px] md:max-w-[280px] lg:max-w-[340px] sm:text-base ${projection.build.activeCue.brandOverride ? 'text-amber-200' : 'text-[var(--ink)]'}`;
 
   return (
     <div className="h-dvh flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
       <header className="shrink-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 sm:h-[52px] sm:flex-nowrap sm:py-0 lg:px-5">
-        {activeTab === 'sim' ? <h1 className={brandClass}>SWARM ROOM</h1> : <span className={brandClass}>SWARM ROOM</span>}
+        {activeTab === 'sim' ? <h1 title={brandText} className={brandClass}>{brandText}</h1> : <span title={brandText} className={brandClass}>{brandText}</span>}
 
         <div className="order-2 flex shrink-0 items-center gap-2 sm:order-3">
           <span title="Открыто уникальных концовок" className="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-mono text-xs text-[var(--ink-muted)] tabular-nums">

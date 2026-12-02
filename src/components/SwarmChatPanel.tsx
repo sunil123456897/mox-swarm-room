@@ -20,6 +20,7 @@ const speakerName = (s: SenderId | null): string =>
 
 export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow, speed, onToggleSpeed }: SwarmChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const endingRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const showEnding = Boolean(projection.ending && !projection.isRevealing);
 
@@ -30,7 +31,13 @@ export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow, sp
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stickRef.current) return;
+    const endEl = endingRef.current;
+    if (showEnding && endEl && el.clientHeight - endEl.offsetHeight < 96) {
+      el.scrollTop = Math.max(0, el.scrollTop + endEl.getBoundingClientRect().top - el.getBoundingClientRect().top);
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [projection.visibleMessages.length, projection.activeChoices, showEnding]);
 
   const handleScroll = () => {
@@ -129,7 +136,7 @@ export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow, sp
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span className="text-xs font-semibold text-[var(--ink)]">{agent.name}</span>
                   {firstByAgent.has(msg.id) && (
-                    <span className="text-[11px] leading-snug text-[var(--ink-muted)]">{agent.role} · {agent.quirk}</span>
+                    <span className="text-[11px] leading-snug text-[var(--ink-muted)]">{agent.role}</span>
                   )}
                 </div>
                 <p className="mt-1 max-w-[65ch] text-[0.9375rem] leading-relaxed text-[var(--ink)]">{msg.text}</p>
@@ -139,15 +146,13 @@ export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow, sp
         })}
 
         {showEnding && projection.ending && (
-          <div className="msg-enter -mx-3 mt-4 border-t border-[var(--border)] bg-[var(--surface)] px-3 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] lg:-mx-4 lg:px-4 space-y-2.5">
+          <div ref={endingRef} className="msg-enter -mx-3 mt-4 border-t border-[var(--border)] bg-[var(--surface)] px-3 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] lg:-mx-4 lg:px-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-base font-semibold text-[var(--ink)]">{projection.ending.title}</h3>
-              <span className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)]">
-                {projection.ending.badge}
-              </span>
+              <span className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)]">{projection.ending.badge}</span>
             </div>
             <p className="max-w-[65ch] text-xs leading-relaxed text-[var(--ink)]/85">{projection.ending.verdict}</p>
-            {projection.ending.id === 'studio_ship' && (
+            {projection.ending.id === 'studio_ship' ? (
               <ul className="space-y-1.5 text-xs leading-snug text-[var(--ink)]">
                 {THREE_REASONS.map((reason) => (
                   <li key={reason} className="flex gap-2">
@@ -156,23 +161,18 @@ export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow, sp
                   </li>
                 ))}
               </ul>
+            ) : (
+              <p className="text-xs leading-snug text-[var(--ink-muted)]">
+                3 реальные причины работать со мной и пруфы всегда открыты во вкладке{' '}
+                <button type="button" onClick={onOpenWorkflow} className="text-[var(--accent)] underline decoration-sky-400/40 underline-offset-4 hover:decoration-sky-300 cursor-pointer">AI Workflow</button>.
+              </p>
             )}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <a href={AUTHOR.telegramUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--accent)] bg-sky-500/15 px-3 text-xs font-medium text-sky-200 hover:bg-sky-500/25">
-                Telegram
-              </a>
-              <a href={AUTHOR.githubUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-2)]">
-                GitHub
-              </a>
-              <button type="button" onClick={onOpenWorkflow} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer">
-                AI Workflow
-              </button>
-              <button type="button" onClick={() => dispatch({ type: 'REWIND', targetActIndex: Math.min(2, ACTS.length - 1) })} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer">
-                Другая ветка
-              </button>
-              <button type="button" onClick={() => dispatch({ type: 'RESTART' })} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)]/90 hover:bg-[var(--surface-2)] cursor-pointer">
-                Сначала
-              </button>
+              <a href={AUTHOR.telegramUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--accent)] bg-sky-500/15 px-3 text-xs font-medium text-sky-200 hover:bg-sky-500/25">Telegram</a>
+              <a href={AUTHOR.githubUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-2)]">GitHub</a>
+              <button type="button" onClick={onOpenWorkflow} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer">AI Workflow</button>
+              <button type="button" onClick={() => dispatch({ type: 'REWIND', targetActIndex: Math.min(2, ACTS.length - 1) })} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer">Другая ветка</button>
+              <button type="button" onClick={() => dispatch({ type: 'RESTART' })} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)]/90 hover:bg-[var(--surface-2)] cursor-pointer">Сначала</button>
             </div>
           </div>
         )}
