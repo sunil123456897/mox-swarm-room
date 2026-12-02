@@ -22,6 +22,7 @@ import {
 import type { AudioSynth, EndingId, SimAction, TabId } from './core/types';
 import { createAudioSynth } from './lib/audioSynth';
 import { computeTabTitle, registerDevToolsEasterEgg, setThemeFavicon } from './lib/browserChrome';
+import { computeStreamDurationMs, computeTurnPacing } from './lib/chatPacing';
 
 const STORAGE_KEY = 'mox-swarm-room:unlocked-endings:v1';
 const TABS: readonly { id: TabId; label: string }[] = [
@@ -75,6 +76,9 @@ export default function App() {
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [speed, setSpeed] = useState<1 | 2>(1);
+  const [chatPaused, setChatPaused] = useState(false);
+  const [streamingMsg, setStreamingMsg] = useState<{ id: string; durationMs: number } | null>(null);
+  const [typingForCount, setTypingForCount] = useState<number | null>(null);
   const [scrollToProofsKey, setScrollToProofsKey] = useState(0);
 
   const audioRef = useRef<AudioSynth | null>(null);
@@ -84,8 +88,16 @@ export default function App() {
   const titleRef = useRef('');
 
   const projection = useMemo(() => projectSim(state), [state]);
+  const currentMsg = projection.visibleMessages.at(-1);
   const nextMsg = projection.timeline[state.revealedCount];
-  const nextDelayMs = nextMsg?.delayMs ?? 650;
+  const isCurrentStreaming = Boolean(currentMsg && streamingMsg?.id === currentMsg.id);
+  const isFirstOpening = state.revealedCount === 1 && state.choices.length === 0;
+  const pacing = computeTurnPacing(currentMsg, nextMsg, speed, false, isFirstOpening);
+  const showTypingBubble =
+    typingForCount === state.revealedCount &&
+    projection.isRevealing &&
+    !chatPaused &&
+    !isCurrentStreaming;
   const finishesEnding = Boolean(
     projection.ending && state.revealedCount + 1 >= projection.timeline.length,
   );
@@ -156,43 +168,88 @@ export default function App() {
       );
   }, [finishesEnding, projection.ending, nextMsg]);
 
-  useEffect(() => {
-    if (activeTab !== 'sim' || deepLinkActive || !projection.isRevealing) return;
-    const id = window.setTimeout(
-      () => {
-        rawDispatch({ type: 'REVEAL_NEXT' });
-        playRevealCue();
-      },
-      Math.round(nextDelayMs / speed),
+  const revealOneWithStream = useCallback(() => {
+    const nextStreamMs = computeStreamDurationMs(nextMsg, speed);
+    setStreamingMsg(
+      nextMsg && nextStreamMs > 0 ? { id: nextMsg.id, durationMs: nextStreamMs } : null,
     );
-    return () => window.clearTimeout(id);
+    setTypingForCount(null);
+    rawDispatch({ type: 'REVEAL_NEXT' });
+    playRevealCue();
+  }, [nextMsg, speed, playRevealCue]);
+
+  useEffect(() => {
+    if (
+      activeTab !== 'sim' ||
+      deepLinkActive ||
+      !projection.isRevealing ||
+      chatPaused ||
+      isCurrentStreaming
+    )
+      return;
+    const typingStartMs = Math.max(0, pacing.holdMs - pacing.typingLeadMs);
+    const typingId =
+      pacing.typingLeadMs > 0
+        ? window.setTimeout(() => setTypingForCount(state.revealedCount), typingStartMs)
+        : null;
+    const revealId = window.setTimeout(revealOneWithStream, pacing.holdMs);
+    return () => {
+      if (typingId !== null) window.clearTimeout(typingId);
+      window.clearTimeout(revealId);
+    };
   }, [
     state.runEpoch,
     state.revealedCount,
     projection.isRevealing,
     activeTab,
     deepLinkActive,
-    nextDelayMs,
-    speed,
-    playRevealCue,
+    chatPaused,
+    isCurrentStreaming,
+    pacing.holdMs,
+    pacing.typingLeadMs,
+    revealOneWithStream,
   ]);
 
   const dispatch = useCallback(
     (action: SimAction) => {
-      if (action.type === 'CHOOSE') audioRef.current?.play('choice', 0.7);
-      else if (
+      if (action.type === 'CHOOSE') {
+        audioRef.current?.play('choice', 0.7);
+        setStreamingMsg(null);
+        setTypingForCount(null);
+        setChatPaused(false);
+      } else if (
         action.type === 'REWIND' ||
         action.type === 'RESTART' ||
         action.type === 'JUMP_ENDING'
-      )
+      ) {
         audioRef.current?.play('mutate', 0.6);
-      else if (action.type === 'REVEAL_NEXT') playRevealCue();
-      else if (action.type === 'SKIP_REVEAL' && projection.ending)
-        audioRef.current?.play('ending', 0.8, projection.ending.id);
+        setStreamingMsg(null);
+        setTypingForCount(null);
+        setChatPaused(false);
+      } else if (action.type === 'REVEAL_NEXT') {
+        playRevealCue();
+      } else if (action.type === 'SKIP_REVEAL') {
+        setStreamingMsg(null);
+        setTypingForCount(null);
+        setChatPaused(false);
+        if (projection.ending) audioRef.current?.play('ending', 0.8, projection.ending.id);
+      }
       rawDispatch(action);
     },
     [projection.ending, playRevealCue],
   );
+
+  const handleNextStep = useCallback(() => {
+    if (isCurrentStreaming) {
+      setStreamingMsg(null);
+      return;
+    }
+    if (projection.isRevealing) revealOneWithStream();
+  }, [isCurrentStreaming, projection.isRevealing, revealOneWithStream]);
+
+  const handleStreamComplete = useCallback((msgId: string) => {
+    setStreamingMsg((prev) => (prev?.id === msgId ? null : prev));
+  }, []);
 
   const handleChaos = useCallback((energy: number) => {
     audioRef.current?.play('chaos', Math.min(1, 0.5 + energy * 0.25));
@@ -409,6 +466,12 @@ export default function App() {
             onOpenWorkflow={() => setActiveTab('workflow')}
             speed={speed}
             onToggleSpeed={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+            streamingMsg={streamingMsg}
+            onStreamComplete={handleStreamComplete}
+            showTypingBubble={showTypingBubble}
+            chatPaused={chatPaused}
+            onToggleChatPause={() => setChatPaused((p) => !p)}
+            onNextStep={handleNextStep}
           />
         </div>
       </main>

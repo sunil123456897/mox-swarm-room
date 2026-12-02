@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { ACTS, AGENTS } from '../content/scenarioScript';
 import { AUTHOR, THREE_REASONS } from '../content/siteContent';
 import type { AgentId, SenderId, SimAction, SimProjection, SimState } from '../core/types';
+import { StreamingText } from './StreamingText';
 
 export interface SwarmChatPanelProps {
   projection: SimProjection;
@@ -10,18 +11,29 @@ export interface SwarmChatPanelProps {
   onOpenWorkflow: () => void;
   speed: 1 | 2;
   onToggleSpeed: () => void;
+  streamingMsg: { readonly id: string; readonly durationMs: number } | null;
+  onStreamComplete: (msgId: string) => void;
+  showTypingBubble: boolean;
+  chatPaused: boolean;
+  onToggleChatPause: () => void;
+  onNextStep: () => void;
 }
 
 const isAgent = (s: SenderId): s is AgentId =>
   s === 'gpt' || s === 'claude' || s === 'gemini' || s === 'grok';
 const TYPING_STATUS: Readonly<Record<SenderId, string>> = {
-  gpt: 'GPT формулирует нумерованные инварианты…',
+  gpt: 'GPT формулирует инварианты…',
   claude: 'Claude смягчает формулировки…',
   gemini: 'Gemini ставит пакет из npm…',
   grok: 'Grok готовит прожарку…',
   system: 'Система проверяет политику…',
   user: 'Иван печатает…',
 };
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function SwarmChatPanel({
   projection,
@@ -30,34 +42,55 @@ export function SwarmChatPanel({
   onOpenWorkflow,
   speed,
   onToggleSpeed,
+  streamingMsg,
+  onStreamComplete,
+  showTypingBubble,
+  chatPaused,
+  onToggleChatPause,
+  onNextStep,
 }: SwarmChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const endingRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
   const showEnding = Boolean(projection.ending && !projection.isRevealing);
 
   useEffect(() => {
     stickRef.current = true;
-    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
+    }
   }, [state.runEpoch]);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !stickRef.current) return;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
     const endEl = endingRef.current;
     if (showEnding && endEl && el.clientHeight - endEl.offsetHeight < 96) {
-      el.scrollTop = Math.max(
+      const targetTop = Math.max(
         0,
         el.scrollTop + endEl.getBoundingClientRect().top - el.getBoundingClientRect().top,
       );
+      el.scrollTo({ top: targetTop, behavior });
     } else {
-      el.scrollTop = el.scrollHeight;
+      el.scrollTo({ top: el.scrollHeight, behavior });
     }
-  }, [projection.visibleMessages.length, projection.activeChoices, showEnding]);
+  }, [projection.visibleMessages.length, projection.activeChoices, showEnding, showTypingBubble]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
-    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 56;
+    if (!el) return;
+    const prevTop = lastScrollTopRef.current;
+    lastScrollTopRef.current = el.scrollTop;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (el.scrollTop < prevTop - 2 && distFromBottom > 48) {
+      stickRef.current = false;
+    } else if (distFromBottom < 48) {
+      stickRef.current = true;
+    }
   };
 
   const firstByAgent = useMemo(() => {
@@ -155,7 +188,12 @@ export function SwarmChatPanel({
                 key={msg.id}
                 className={`msg-enter rounded-md border px-3 py-1.5 font-mono text-xs leading-relaxed select-text ${toneClass}`}
               >
-                {msg.text}
+                <StreamingText
+                  text={msg.text}
+                  active={streamingMsg?.id === msg.id}
+                  durationMs={streamingMsg?.id === msg.id ? streamingMsg.durationMs : 0}
+                  onComplete={() => onStreamComplete(msg.id)}
+                />
               </div>
             );
           }
@@ -188,12 +226,48 @@ export function SwarmChatPanel({
                   )}
                 </div>
                 <p className="mt-1 max-w-[65ch] text-[0.9375rem] leading-relaxed text-[var(--ink)]">
-                  {msg.text}
+                  <StreamingText
+                    text={msg.text}
+                    active={streamingMsg?.id === msg.id}
+                    durationMs={streamingMsg?.id === msg.id ? streamingMsg.durationMs : 0}
+                    onComplete={() => onStreamComplete(msg.id)}
+                  />
                 </p>
               </div>
             </div>
           );
         })}
+
+        {showTypingBubble && projection.nextSpeaker && projection.nextSpeaker !== 'user' && (
+          <div
+            data-testid="inline-typing"
+            className="msg-enter flex items-center gap-2 py-1 text-xs text-[var(--ink-muted)]"
+          >
+            <span
+              className="inline-block h-2 w-2 shrink-0 rounded-full"
+              style={{
+                backgroundColor: isAgent(projection.nextSpeaker)
+                  ? AGENTS[projection.nextSpeaker].color
+                  : 'var(--accent)',
+              }}
+              aria-hidden="true"
+            />
+            <span className="font-medium text-[var(--ink)]/85">
+              {isAgent(projection.nextSpeaker) ? AGENTS[projection.nextSpeaker].name : 'SYSTEM'}
+            </span>
+            <span className="inline-flex items-center gap-1" aria-hidden="true">
+              <span className="typing-dot inline-block h-1.5 w-1.5 rounded-full bg-[var(--ink-muted)]" />
+              <span
+                className="typing-dot inline-block h-1.5 w-1.5 rounded-full bg-[var(--ink-muted)]"
+                style={{ animationDelay: '140ms' }}
+              />
+              <span
+                className="typing-dot inline-block h-1.5 w-1.5 rounded-full bg-[var(--ink-muted)]"
+                style={{ animationDelay: '280ms' }}
+              />
+            </span>
+          </div>
+        )}
 
         {showEnding && projection.ending && (
           <div
@@ -286,15 +360,29 @@ export function SwarmChatPanel({
         <div className="shrink-0 flex items-center justify-between gap-2 border-t border-[var(--border)]/70 bg-[var(--surface)]/80 px-3 py-1.5 lg:px-4">
           <div className="min-w-0 flex items-center gap-2 text-xs text-[var(--ink-muted)]">
             <span
-              className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+              className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
+                chatPaused ? 'bg-amber-400' : 'bg-[var(--accent)]'
+              }`}
               aria-hidden="true"
             />
-            <span className="truncate">{typingText}</span>
+            <span className="truncate">{chatPaused ? 'Чат на паузе' : typingText}</span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => dispatch({ type: 'REVEAL_NEXT' })}
+              aria-label={chatPaused ? 'Продолжить авточат' : 'Поставить чат на паузу'}
+              onClick={onToggleChatPause}
+              className={`min-h-[34px] rounded border px-2 text-xs font-medium transition-colors cursor-pointer ${
+                chatPaused
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {chatPaused ? 'Дальше' : 'Пауза'}
+            </button>
+            <button
+              type="button"
+              onClick={onNextStep}
               className="min-h-[34px] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer"
             >
               Далее
