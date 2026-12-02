@@ -1,0 +1,134 @@
+export type AgentId = 'gpt' | 'claude' | 'gemini' | 'grok';
+export type SenderId = AgentId | 'user' | 'system';
+export type TabId = 'sim' | 'workflow' | 'stack';
+export type StabilityTier = 'fragile' | 'recovering' | 'rock_solid';
+export type EndingId = 'studio_ship' | 'purple_slop' | 'overengineered_void' | 'chaos_rebel';
+export type VisualTheme = 'slop' | 'cleanup' | 'austere' | 'studio' | 'collapsed';
+export type AudioCue = 'msg' | 'choice' | 'chaos' | 'ending' | 'mutate';
+
+export interface AgentProfile {
+  readonly id: AgentId;
+  readonly name: string;
+  readonly role: string;
+  readonly quirk: string;
+  readonly color: string;
+}
+
+export interface SimMetrics { readonly craft: number; readonly rigor: number; readonly chaos: number; }
+
+export interface ChatMessage {
+  readonly id: string;
+  readonly sender: SenderId;
+  readonly text: string;
+  readonly delayMs: number;
+  readonly tone?: 'normal' | 'error' | 'ban' | 'success';
+  readonly ephemeral?: true;
+}
+
+export interface ChoiceOption {
+  readonly id: string;
+  readonly label: string;
+  readonly toneTag: string;
+  readonly delta: Readonly<Partial<SimMetrics>>;
+  readonly userText: string;
+  readonly reactions: readonly ChatMessage[];
+}
+
+export interface ActSpec {
+  readonly index: number;
+  readonly title: string;
+  readonly opening: readonly ChatMessage[];
+  readonly choices: readonly [ChoiceOption, ChoiceOption, ChoiceOption];
+}
+
+export interface EndingSpec {
+  readonly id: EndingId;
+  readonly title: string;
+  readonly badge: string;
+  readonly verdict: string;
+  readonly theme: VisualTheme;
+  readonly closing: readonly ChatMessage[];
+}
+
+export interface ChaosInjection {
+  readonly id: string;
+  readonly actIndex: number;
+  readonly afterMsgIndex: number;
+  readonly tier: StabilityTier;
+  readonly messages: readonly ChatMessage[];
+}
+
+export interface SimState {
+  readonly choices: readonly string[];
+  readonly revealedCount: number;
+  readonly chaosEvents: readonly ChaosInjection[];
+  readonly lastChaosAtMs: number;
+  readonly chaosCountTotal: number;
+  readonly unlockedEndings: readonly EndingId[];
+  readonly runEpoch: number;
+}
+
+export type SimAction =
+  | { readonly type: 'CHOOSE'; readonly choiceId: string }
+  | { readonly type: 'REVEAL_NEXT' }
+  | { readonly type: 'SKIP_REVEAL' }
+  | { readonly type: 'REWIND'; readonly targetActIndex: number }
+  | { readonly type: 'TRIGGER_CHAOS'; readonly nowMs: number; readonly energy: number }
+  | { readonly type: 'RESTART' };
+
+export interface OrbitParams {
+  readonly mode: 'slop' | 'orbit' | 'resonance';
+  readonly gravity: number;
+  readonly swirl: number;
+  readonly damping: number;
+  readonly jitter: number;
+  readonly containment: number;
+  readonly palette: readonly [string, string, string];
+  readonly speedScale: number;
+}
+
+export interface BuildVisualState {
+  readonly theme: VisualTheme;
+  readonly stabilityTier: StabilityTier;
+  readonly stabilityScore: number;
+  readonly headline: string;
+  readonly subtitle: string;
+  readonly statusTag: string;
+  readonly kpiMode: 'fake_slop' | 'verified_studio';
+  readonly proofsRevealed: boolean;
+  readonly sandboxUnlocked: boolean;
+  readonly orbit: OrbitParams;
+}
+
+export interface SimProjection {
+  readonly currentActIndex: number;
+  readonly metrics: SimMetrics;
+  readonly ending: EndingSpec | null;
+  readonly timeline: readonly ChatMessage[];
+  readonly visibleMessages: readonly ChatMessage[];
+  readonly nextSpeaker: SenderId | null;
+  readonly isRevealing: boolean;
+  readonly activeChoices: readonly [ChoiceOption, ChoiceOption, ChoiceOption] | null;
+  readonly build: BuildVisualState;
+}
+
+export interface PointerField { readonly active: boolean; readonly x: number; readonly y: number; readonly polarity: 1 | -1; readonly strength: number; }
+export interface OrbitSnapshot {
+  readonly count: number;
+  readonly positions: Float32Array;
+  readonly speeds: Float32Array;
+  readonly bands: Uint8Array;
+  readonly kineticEnergy: number;
+  readonly escapeRatio: number;
+}
+export interface OrbitEngine {
+  setAspect(aspect: number): void;
+  step(dtSec: number, params: OrbitParams, pointer: PointerField): void;
+  injectChaos(strength: number): number;
+  snapshot(): OrbitSnapshot;
+}
+
+export interface AudioSynth { setEnabled(enabled: boolean): boolean; play(cue: AudioCue, intensity?: number): void; dispose(): void; }
+export interface VerifiedProof { readonly id: string; readonly label: string; readonly metric: string; readonly summary: string; readonly url: string; }
+export interface WorkflowBlock { readonly title: string; readonly items: readonly string[]; }
+export interface StackItem { readonly category: string; readonly tech: string; readonly rationale: string; }

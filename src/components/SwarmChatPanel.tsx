@@ -1,0 +1,216 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { ACTS, AGENTS } from '../content/scenarioScript';
+import { AUTHOR, THREE_REASONS } from '../content/siteContent';
+import type { AgentId, SenderId, SimAction, SimProjection, SimState } from '../core/types';
+
+export interface SwarmChatPanelProps {
+  projection: SimProjection;
+  state: SimState;
+  dispatch: (action: SimAction) => void;
+  onOpenWorkflow: () => void;
+}
+
+const isAgent = (s: SenderId): s is AgentId =>
+  s === 'gpt' || s === 'claude' || s === 'gemini' || s === 'grok';
+
+const speakerName = (s: SenderId | null): string =>
+  !s ? 'Рой' : s === 'user' ? 'Иван' : s === 'system' ? 'Система' : AGENTS[s].name;
+
+export function SwarmChatPanel({ projection, state, dispatch, onOpenWorkflow }: SwarmChatPanelProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const stickRef = useRef(true);
+  const showEnding = Boolean(projection.ending && !projection.isRevealing);
+
+  useEffect(() => {
+    stickRef.current = true;
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [state.runEpoch]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [projection.visibleMessages.length, projection.activeChoices, showEnding]);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 56;
+  };
+
+  const firstByAgent = useMemo(() => {
+    const seen = new Set<AgentId>();
+    const ids = new Set<string>();
+    for (const msg of projection.visibleMessages) {
+      if (isAgent(msg.sender) && !seen.has(msg.sender)) {
+        seen.add(msg.sender);
+        ids.add(msg.id);
+      }
+    }
+    return ids;
+  }, [projection.visibleMessages]);
+
+  const actTitle = showEnding && projection.ending
+    ? projection.ending.title
+    : (ACTS[projection.currentActIndex]?.title ?? '');
+
+  return (
+    <section aria-label="Чат роя агентов" className="flex flex-1 min-h-0 flex-col bg-[var(--bg)] overflow-hidden">
+      <div className="shrink-0 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)]/70 px-3 py-1 sm:py-2 lg:px-4">
+        <nav aria-label="Навигация по актам" className="flex items-center gap-0.5 sm:gap-1">
+          {ACTS.map((act) => {
+            const done = act.index < state.choices.length;
+            const current = !showEnding && act.index === projection.currentActIndex;
+            return (
+              <button
+                key={act.index}
+                type="button"
+                disabled={!done}
+                title={done ? `Перемотать к акту ${act.index + 1}: ${act.title}` : act.title}
+                aria-label={`Акт ${act.index + 1}: ${act.title}`}
+                aria-current={current ? 'step' : undefined}
+                onClick={() => dispatch({ type: 'REWIND', targetActIndex: act.index })}
+                className="group inline-flex h-11 w-9 items-center justify-center sm:h-7 sm:w-7 disabled:cursor-default cursor-pointer"
+              >
+                <span
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded font-mono text-xs font-medium tabular-nums transition-colors ${
+                    current
+                      ? 'border border-[var(--accent)] bg-sky-500/15 text-sky-200'
+                      : done
+                        ? 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--ink)] group-hover:border-[var(--ink-muted)]'
+                        : 'border border-transparent text-[var(--ink-muted)]/55'
+                  }`}
+                >
+                  {act.index + 1}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+        <span className="truncate text-xs text-[var(--ink-muted)]">{actTitle}</span>
+      </div>
+
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        aria-live="polite"
+        aria-relevant="additions"
+        className="flex-1 min-h-0 overflow-y-auto px-3 py-3 lg:px-4 space-y-2.5"
+      >
+        {projection.visibleMessages.map((msg) => {
+          if (msg.sender === 'system') {
+            const toneClass =
+              msg.tone === 'ban' || msg.tone === 'error'
+                ? 'border-rose-500/40 bg-rose-950/35 text-rose-200'
+                : msg.tone === 'success'
+                  ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]';
+            return (
+              <div key={msg.id} className={`msg-enter rounded-md border px-3 py-1.5 font-mono text-xs leading-relaxed select-text ${toneClass}`}>
+                {msg.text}
+              </div>
+            );
+          }
+
+          if (msg.sender === 'user') {
+            return (
+              <div key={msg.id} className="msg-enter ml-auto max-w-[92%] rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2.5 select-text">
+                <div className="mb-1 text-[11px] font-medium text-[var(--accent)]">Иван</div>
+                <p className="max-w-[65ch] text-sm leading-relaxed text-[var(--ink)]">{msg.text}</p>
+              </div>
+            );
+          }
+
+          const agent = AGENTS[msg.sender];
+          return (
+            <div key={msg.id} className="msg-enter flex items-start gap-2 py-1 select-text">
+              <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: agent.color }} aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-xs font-semibold text-[var(--ink)]">{agent.name}</span>
+                  {firstByAgent.has(msg.id) && (
+                    <span className="text-[11px] leading-snug text-[var(--ink-muted)]">{agent.role} · {agent.quirk}</span>
+                  )}
+                </div>
+                <p className="mt-1 max-w-[65ch] text-[0.9375rem] leading-relaxed text-[var(--ink)]">{msg.text}</p>
+              </div>
+            </div>
+          );
+        })}
+
+        {showEnding && projection.ending && (
+          <div className="msg-enter -mx-3 mt-4 border-t border-[var(--border)] bg-[var(--surface)] px-3 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] lg:-mx-4 lg:px-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-base font-semibold text-[var(--ink)]">{projection.ending.title}</h3>
+              <span className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)]">
+                {projection.ending.badge}
+              </span>
+            </div>
+            <p className="max-w-[65ch] text-xs leading-relaxed text-[var(--ink)]/85">{projection.ending.verdict}</p>
+            {projection.ending.id === 'studio_ship' && (
+              <ul className="space-y-1.5 text-xs leading-snug text-[var(--ink)]">
+                {THREE_REASONS.map((reason) => (
+                  <li key={reason} className="flex gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                    <span>{reason}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <a href={AUTHOR.telegramUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--accent)] bg-sky-500/15 px-3 text-xs font-medium text-sky-200 hover:bg-sky-500/25">
+                Telegram
+              </a>
+              <a href={AUTHOR.githubUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-2)]">
+                GitHub
+              </a>
+              <button type="button" onClick={onOpenWorkflow} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer">
+                AI Workflow
+              </button>
+              <button type="button" onClick={() => dispatch({ type: 'REWIND', targetActIndex: Math.min(2, ACTS.length - 1) })} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer">
+                Другая ветка
+              </button>
+              <button type="button" onClick={() => dispatch({ type: 'RESTART' })} className="inline-flex min-h-[40px] items-center rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--ink)]/90 hover:bg-[var(--surface-2)] cursor-pointer">
+                Сначала
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {projection.isRevealing && (
+        <div className="shrink-0 flex items-center justify-between gap-2 border-t border-[var(--border)]/70 bg-[var(--surface)]/80 px-3 py-1.5 lg:px-4">
+          <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+            <span>{speakerName(projection.nextSpeaker)} печатает…</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SKIP_REVEAL' })}
+            className="min-h-[32px] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer"
+          >
+            Ускорить
+          </button>
+        </div>
+      )}
+
+      {projection.activeChoices && (
+        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:px-4">
+          <div className="flex flex-col gap-1.5">
+            {projection.activeChoices.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                onClick={() => dispatch({ type: 'CHOOSE', choiceId: choice.id })}
+                className="group flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-left text-sm text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-2)] cursor-pointer"
+              >
+                <span className="leading-snug">{choice.label}</span>
+                <span className="shrink-0 rounded border border-[var(--border)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)] group-hover:text-[var(--ink)]">
+                  {choice.toneTag}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
