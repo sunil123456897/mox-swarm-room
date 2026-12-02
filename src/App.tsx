@@ -33,7 +33,7 @@ const TABS: readonly { id: TabId; label: string }[] = [
 interface DeepLinkInit {
   active: boolean;
   word: string;
-  polarity: 1 | -1;
+  harmonics: number;
 }
 
 function parseDeepLink(): DeepLinkInit {
@@ -41,14 +41,16 @@ function parseDeepLink(): DeepLinkInit {
     const sp = new URLSearchParams(window.location.search);
     const rawWord = sp.get('word');
     const rawMode = sp.get('mode');
+    const rawN = sp.get('n');
     const rawPol = sp.get('pol');
+    const parsedN = rawN !== null ? Number.parseInt(rawN, 10) : Number.NaN;
     return {
-      active: rawWord !== null || rawMode !== null || rawPol !== null,
+      active: rawWord !== null || rawMode !== null || rawN !== null || rawPol !== null,
       word: rawWord ? normalizeLogoText(rawWord) : 'MOX',
-      polarity: rawPol === '-1' ? -1 : 1,
+      harmonics: Number.isFinite(parsedN) ? Math.max(1, Math.min(40, parsedN)) : 36,
     };
   } catch {
-    return { active: false, word: 'MOX', polarity: 1 };
+    return { active: false, word: 'MOX', harmonics: 36 };
   }
 }
 
@@ -256,10 +258,10 @@ export default function App() {
     rawDispatch({ type: 'TRIGGER_CHAOS', nowMs: Date.now(), energy });
   }, []);
 
-  const handleSandboxSync = useCallback((word: string, polarity: 1 | -1) => {
+  const handleSandboxSync = useCallback((word: string, harmonics: number) => {
     if (urlTimerRef.current !== null) window.clearTimeout(urlTimerRef.current);
     urlTimerRef.current = window.setTimeout(() => {
-      const params = new URLSearchParams({ word, pol: String(polarity) });
+      const params = new URLSearchParams({ word, n: String(harmonics) });
       window.history.replaceState(
         null,
         '',
@@ -447,7 +449,7 @@ export default function App() {
             onToggleMobileExpand={() => setMobileExpanded((v) => !v)}
             deepLinkActive={deepLinkActive}
             initialWord={deepLink.word}
-            initialPolarity={deepLink.polarity}
+            initialHarmonics={deepLink.harmonics}
             onExitDeepLink={handleExitDeepLink}
             onSandboxSync={handleSandboxSync}
             onOpenProofs={handleOpenProofs}

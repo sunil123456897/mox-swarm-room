@@ -38,7 +38,7 @@ export function StageHeader({
           }`}
         >
           {deepLinkActive
-            ? 'Прямой режим песочницы: редактируй слово, физику и выгружай SVG/PNG'
+            ? 'Прямой режим 3D-песочницы: тяни логотип для вращения, крути гармоники N и выгружай SVG/PNG'
             : build.subtitle}
         </p>
         {isSlop && (

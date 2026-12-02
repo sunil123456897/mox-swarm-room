@@ -14,9 +14,9 @@ export interface LiveStagePanelProps {
   onToggleMobileExpand?: () => void;
   deepLinkActive?: boolean;
   initialWord?: string;
-  initialPolarity?: 1 | -1;
+  initialHarmonics?: number;
   onExitDeepLink?: () => void;
-  onSandboxSync?: (word: string, polarity: 1 | -1) => void;
+  onSandboxSync?: (word: string, harmonics: number) => void;
   onSandboxWord?: (word: string) => void;
   onChaosSpam?: (count: number) => void;
   onAudioCue?: (cue: 'snap' | 'ripple') => void;
@@ -90,7 +90,7 @@ export function LiveStagePanel({
   onToggleMobileExpand,
   deepLinkActive = false,
   initialWord = 'MOX',
-  initialPolarity = 1,
+  initialHarmonics = 36,
   onExitDeepLink,
   onSandboxSync,
   onSandboxWord,
@@ -108,7 +108,7 @@ export function LiveStagePanel({
 
   const [isPaused, setIsPaused] = useState(false);
   const [localExpanded, setLocalExpanded] = useState(false);
-  const [polarity, setPolarity] = useState<1 | -1>(initialPolarity);
+  const [harmonics, setHarmonics] = useState<number>(initialHarmonics);
   const [sandbox, setSandbox] = useState<{ active: boolean; word: string; key: number }>(() => ({
     active: deepLinkActive,
     word: deepLinkActive ? initialWord : 'MOX',
@@ -127,8 +127,8 @@ export function LiveStagePanel({
     sandboxUnlocked && (deepLinkActive || (sandbox.active && sandbox.key === resetKey));
   const customWord = sandboxLive ? sandbox.word : 'MOX';
   const effectiveOrbit = useMemo<OrbitParams>(
-    () => (sandboxLive ? resolveSandboxOrbit(customWord) : build.orbit),
-    [sandboxLive, customWord, build.orbit],
+    () => (sandboxLive ? resolveSandboxOrbit(customWord, harmonics) : build.orbit),
+    [sandboxLive, customWord, harmonics, build.orbit],
   );
 
   const schedule = useCallback((fn: () => void, ms: number) => {
@@ -208,7 +208,7 @@ export function LiveStagePanel({
   const handleWordChange = (raw: string) => {
     setSandbox({ active: true, word: raw, key: resetKey });
     const norm = normalizeLogoText(raw);
-    onSandboxSync?.(norm, polarity);
+    onSandboxSync?.(norm, harmonics);
     if (wordTimerRef.current !== null) window.clearTimeout(wordTimerRef.current);
     wordTimerRef.current = window.setTimeout(() => {
       onSandboxWord?.(norm);
@@ -218,7 +218,7 @@ export function LiveStagePanel({
 
   const handleResetWord = () => {
     setSandbox({ active: true, word: 'MOX', key: resetKey });
-    onSandboxSync?.('MOX', polarity);
+    onSandboxSync?.('MOX', harmonics);
     if (wordTimerRef.current !== null) {
       window.clearTimeout(wordTimerRef.current);
       wordTimerRef.current = null;
@@ -226,21 +226,26 @@ export function LiveStagePanel({
     onAudioCue?.('snap');
   };
 
-  const handleTogglePolarity = () => {
-    const next: 1 | -1 = polarity === 1 ? -1 : 1;
-    setPolarity(next);
+  const handleHarmonicsChange = (next: number) => {
+    setHarmonics(next);
+    setSandbox((prev) => ({
+      active: true,
+      word: prev.key === resetKey || deepLinkActive ? prev.word : 'MOX',
+      key: resetKey,
+    }));
     if (sandboxUnlocked) onSandboxSync?.(normalizeLogoText(customWord), next);
   };
 
   const sandboxProps = {
     customWord,
-    polarity,
+    harmonics,
     onWordChange: handleWordChange,
     onResetWord: handleResetWord,
-    onTogglePolarity: handleTogglePolarity,
+    onHarmonicsChange: handleHarmonicsChange,
+    onResetCamera: () => canvasRef.current?.resetCamera(),
     onCopyLink: () =>
       copyText(
-        `${window.location.origin}${window.location.pathname}?word=${encodeURIComponent(normalizeLogoText(customWord))}&pol=${polarity}`,
+        `${window.location.origin}${window.location.pathname}?word=${encodeURIComponent(normalizeLogoText(customWord))}&n=${harmonics}`,
       ),
     onExportPng: (transparent: boolean) => canvasRef.current?.exportPng(transparent),
     onExportSvg: () => canvasRef.current?.exportSvg(),
@@ -290,7 +295,7 @@ export function LiveStagePanel({
           params={effectiveOrbit}
           isActive={isActive}
           isPaused={isPaused}
-          polarity={polarity}
+          harmonicsOverride={sandboxLive ? harmonics : null}
           onRipple={() => onAudioCue?.('ripple')}
         />
         {cue.stampText && !deepLinkActive && (

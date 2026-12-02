@@ -112,6 +112,7 @@ export type SimAction =
 export interface OrbitParams {
   readonly mode: 'slop' | 'orbit' | 'resonance' | 'glyph';
   readonly shape?: string;
+  readonly harmonics?: number;
   readonly gravity: number;
   readonly swirl: number;
   readonly damping: number;
@@ -151,30 +152,54 @@ export interface SimProjection {
   readonly build: BuildVisualState;
 }
 
-export interface PointerField {
-  readonly active: boolean;
+export interface FourierTerm {
+  readonly freq: number;
+  readonly re: number;
+  readonly im: number;
+  readonly amp: number;
+  readonly phase: number;
+}
+
+export interface GlyphFourierData {
+  readonly glyphIndex: number;
+  readonly char: string;
+  readonly cx: number;
+  readonly cy: number;
+  readonly sampleCount: number;
+  readonly sampleXs: Float32Array;
+  readonly sampleYs: Float32Array;
+  readonly penUp: Uint8Array;
+  readonly terms: readonly FourierTerm[];
+}
+
+export interface Camera3D {
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly focal: number;
+}
+
+export interface ProjectedPt {
   readonly x: number;
   readonly y: number;
-  readonly polarity: 1 | -1;
-  readonly strength: number;
-  readonly vx?: number;
-  readonly vy?: number;
+  readonly scale: number;
+  readonly z: number;
 }
-export interface OrbitSnapshot {
-  readonly count: number;
-  readonly positions: Float32Array;
-  readonly speeds: Float32Array;
-  readonly bands: Uint8Array;
-  readonly glyphIds: Uint8Array;
-  readonly kineticEnergy: number;
+
+export interface FourierStateSnapshot {
+  readonly phase: number;
+  readonly chaosEnergy: number;
+  readonly harmonics: number;
   readonly escapeRatio: number;
+  readonly glyphs: readonly GlyphFourierData[];
 }
-export interface OrbitEngine {
+
+export interface FourierEngine {
   setAspect(aspect: number): void;
-  step(dtSec: number, params: OrbitParams, pointer: PointerField): void;
+  step(dtSec: number, params: OrbitParams): void;
   injectChaos(strength: number): number;
   pulseAt(x: number, y: number, strength: number): number;
-  snapshot(): OrbitSnapshot;
+  getGlyphs(shape: string): readonly GlyphFourierData[];
+  snapshot(): FourierStateSnapshot;
 }
 
 export interface AudioSynth {

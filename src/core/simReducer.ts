@@ -84,19 +84,19 @@ const ENDING_COPY: Record<EndingId, BuildCopy> = {
 const OK_ACT_COPY = [
   {
     headline: 'SWARM ROOM · СЛОЙ 1: СЛОП СНЯТ',
-    subtitle: 'Убрали лишний неон и собрали чистый каркас логотипа MOX',
+    subtitle: 'Убрали лишний неон и собрали чистый 3D-каркас логотипа MOX',
     statusTag: 'СЛОЙ 1/5 · CLEANUP',
-    patchNote: '✓ Убран фиолетовый слоп, частицы встали в логотип MOX',
+    patchNote: '✓ Убран фиолетовый слоп, эпициклы Фурье вышли на контур MOX',
   },
   {
-    headline: 'SWARM ROOM · СЛОЙ 2: ФИЗИКА MOX ЗАЖАТА',
-    subtitle: 'Физика стабилизирована, NaN и разлёт частиц под контролем',
+    headline: 'SWARM ROOM · СЛОЙ 2: 3D-ЯДРО MOX ЗАЖАТО',
+    subtitle: 'Интегратор стабилизирован, NaN и фазовый дрейф под контролем',
     statusTag: 'СЛОЙ 2/5 · PHYSICS',
-    patchNote: '✓ Введён dt <= 0.05, пружины держат контур MOX без джиттера',
+    patchNote: '✓ Введён dt <= 0.05, 3D-эпициклы держат контур MOX без джиттера',
   },
   {
     headline: 'SWARM ROOM · СЛОЙ 3: ЯДРО GPT ПО ТЗ',
-    subtitle: 'Контракты чистые, редьюсер и ядро собраны без лишней драмы',
+    subtitle: 'Контракты чистые, редьюсер и DFT-ядро собраны без лишней драмы',
     statusTag: 'СЛОЙ 3/5 · CORE',
     patchNote: '✓ GPT молча переписал ядро по спецификации, ноль шума',
   },
@@ -114,6 +114,7 @@ const MINT_STUDIO_PALETTE: readonly [string, string, string] = ['#80e3d7', '#5fd
 const INITIAL_CLEAN_ORBIT: OrbitParams = {
   mode: 'glyph',
   shape: 'MOX',
+  harmonics: 36,
   gravity: 1.4,
   swirl: 0.35,
   damping: 0.935,
@@ -127,6 +128,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   slop: {
     mode: 'slop',
     shape: 'MOX_BROKEN',
+    harmonics: 5,
     gravity: 0.35,
     swirl: 0.55,
     damping: 0.992,
@@ -138,6 +140,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   cleanup: {
     mode: 'glyph',
     shape: 'MOX',
+    harmonics: 18,
     gravity: 1.05,
     swirl: 0.45,
     damping: 0.95,
@@ -149,6 +152,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   austere: {
     mode: 'glyph',
     shape: 'CIRCLE',
+    harmonics: 1,
     gravity: 1.25,
     swirl: 0.3,
     damping: 0.94,
@@ -160,6 +164,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   studio: {
     mode: 'glyph',
     shape: 'MOX',
+    harmonics: 40,
     gravity: 1.48,
     swirl: 0.4,
     damping: 0.93,
@@ -171,6 +176,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   collapsed: {
     mode: 'glyph',
     shape: '404',
+    harmonics: 10,
     gravity: 0.72,
     swirl: 0.85,
     damping: 0.96,
@@ -184,6 +190,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
+    harmonics: 14,
     gravity: 0.95,
     swirl: 0.45,
     damping: 0.952,
@@ -195,6 +202,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
+    harmonics: 22,
     gravity: 1.18,
     swirl: 0.42,
     damping: 0.945,
@@ -206,6 +214,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
+    harmonics: 30,
     gravity: 1.32,
     swirl: 0.4,
     damping: 0.938,
@@ -217,6 +226,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
+    harmonics: 36,
     gravity: 1.42,
     swirl: 0.4,
     damping: 0.934,

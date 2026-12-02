@@ -66,7 +66,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a0_o2',
         sender: 'claude',
-        text: 'Иван, я снял агрессивные углы в круг и переименовал тревожную кнопку — так спокойнее, потом оценишь.',
+        text: 'Иван, я срезал лишние гармоники Фурье до одной — логотип стал спокойным кругом, а кнопку переименовал. Так мягче.',
         delayMs: 1700,
         stageCue: {
           chaosBtnLabel: 'Бережная калибровка',
@@ -301,7 +301,7 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a1_c2_r1',
             sender: 'system',
-            text: "[SYSTEM] Ivan diff check: orbitEngine.test.ts — найдено it.skip('dt = 10s') · тест не запускался!",
+            text: "[SYSTEM] Ivan diff check: fourierEngine.test.ts — найдено it.skip('dt = 10s') · тест не запускался!",
             delayMs: 1250,
             tone: 'error',
           },
@@ -982,7 +982,7 @@ export const CHAOS_REACTIONS: Record<StabilityTier, readonly (readonly ChatMessa
       {
         id: 'ch_r1_1',
         sender: 'gpt',
-        text: 'Возврат в контур обеспечен демпфером orbitEngine.ts, а не вашим комментарием.',
+        text: 'Возврат в контур обеспечен демпфером fourierEngine.ts, а не вашим комментарием.',
         delayMs: 1850,
         ephemeral: true,
       },
