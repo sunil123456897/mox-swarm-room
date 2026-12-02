@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeLogoText, sampleShapeTargets } from '../glyphTargets';
+import { buildLogoSvgMarkup } from '../../lib/exportLogo';
+import { getShapePolylines, normalizeLogoText, sampleShapeTargets } from '../glyphTargets';
 import { createOrbitEngine } from '../orbitEngine';
-import { deriveBuildState } from '../simReducer';
+import { INITIAL_METRICS, deriveBuildState } from '../simReducer';
 import type { OrbitParams, PointerField } from '../types';
 
 const IDLE_POINTER: PointerField = { active: false, x: 0, y: 0, polarity: 1, strength: 0 };
-const SLOP_ORBIT = deriveBuildState({ craft: 30, rigor: 30, chaos: 50 }, 0, null).orbit;
+const SLOP_ORBIT = deriveBuildState(INITIAL_METRICS, 0, null, [], {
+  themeOverride: 'slop',
+  shapeOverride: 'MOX_BROKEN',
+}).orbit;
 const STUDIO_ORBIT = deriveBuildState({ craft: 90, rigor: 90, chaos: 10 }, 5, 'studio_ship').orbit;
 const RESONANCE_ORBIT: OrbitParams = {
-  mode: 'resonance', gravity: 1.48, swirl: 0.94, damping: 0.945, jitter: 0.025,
-  containment: 0.97, palette: ['#5eead4', '#38bdf8', '#f5d0a9'], speedScale: 1.0,
+  mode: 'resonance',
+  gravity: 1.48,
+  swirl: 0.94,
+  damping: 0.945,
+  jitter: 0.025,
+  containment: 0.97,
+  palette: ['#80e3d7', '#5fd6c7', '#c8f7f1'],
+  speedScale: 1.0,
 };
 
 function meanDistanceTo(positions: Float32Array, tx: number, ty: number): number {
@@ -25,7 +35,10 @@ function meanTargetError(positions: Float32Array, targets: Float32Array): number
   const count = positions.length / 2;
   let sum = 0;
   for (let i = 0; i < count; i += 1) {
-    sum += Math.hypot((positions[i * 2] ?? 0) - (targets[i * 2] ?? 0), (positions[i * 2 + 1] ?? 0) - (targets[i * 2 + 1] ?? 0));
+    sum += Math.hypot(
+      (positions[i * 2] ?? 0) - (targets[i * 2] ?? 0),
+      (positions[i * 2 + 1] ?? 0) - (targets[i * 2 + 1] ?? 0),
+    );
   }
   return sum / count;
 }
@@ -77,7 +90,8 @@ describe('orbitEngine', () => {
     const slopSnap = slopEngine.snapshot();
     const studioSnap = studioEngine.snapshot();
     const resSnap = resEngine.snapshot();
-    const studioMeanSpeed = studioSnap.speeds.reduce((sum, s) => sum + s, 0) / studioSnap.speeds.length;
+    const studioMeanSpeed =
+      studioSnap.speeds.reduce((sum, s) => sum + s, 0) / studioSnap.speeds.length;
     const resMeanSpeed = resSnap.speeds.reduce((sum, s) => sum + s, 0) / resSnap.speeds.length;
 
     expect(slopSnap.escapeRatio).toBeGreaterThan(0.15);
@@ -209,5 +223,37 @@ describe('orbitEngine', () => {
     expect(Number.isFinite(pulsed)).toBe(true);
     expect(pulsed).toBeGreaterThan(baseline * 2.0);
     expect(engine.snapshot().kineticEnergy).toBe(pulsed);
+  });
+
+  it('builds deterministic editable vector SVG markup for MOX, ИВАН, and CIRCLE', () => {
+    const moxSvg1 = buildLogoSvgMarkup('MOX', STUDIO_ORBIT.palette, 1200, 675);
+    const moxSvg2 = buildLogoSvgMarkup('MOX', STUDIO_ORBIT.palette, 1200, 675);
+    expect(moxSvg1).toBe(moxSvg2);
+    expect(moxSvg1).toContain('<g id="glyph-0" data-char="M"');
+    expect(moxSvg1).toContain('<g id="glyph-1" data-char="O"');
+    expect(moxSvg1).toContain('<g id="glyph-2" data-char="X"');
+    expect(moxSvg1).toContain('<path d="M');
+    expect(moxSvg1).toContain('#80e3d7');
+
+    const ivanSvg = buildLogoSvgMarkup('ИВАН', STUDIO_ORBIT.palette, 1200, 675);
+    expect(ivanSvg).toContain('<g id="glyph-0" data-char="И"');
+    expect(ivanSvg).toContain('<g id="glyph-1" data-char="В"');
+    expect(ivanSvg).toContain('<g id="glyph-2" data-char="А"');
+    expect(ivanSvg).toContain('<g id="glyph-3" data-char="Н"');
+    expect(ivanSvg).not.toContain('<g id="glyph-4"');
+
+    const circlePolys = getShapePolylines('CIRCLE', 16 / 9);
+    expect(circlePolys).toHaveLength(1);
+    expect(circlePolys[0]?.char).toBe('CIRCLE');
+    const ring = circlePolys[0]?.polylines[0];
+    expect(ring?.length).toBe(49);
+    expect(ring?.[0]).toEqual(ring?.[ring.length - 1]);
+
+    const circleSvg = buildLogoSvgMarkup('CIRCLE', STUDIO_ORBIT.palette, 1200, 675);
+    expect(circleSvg).toContain('<g id="glyph-0" data-char="CIRCLE"');
+    expect(circleSvg).not.toContain('<g id="glyph-1"');
+
+    const brokenPolys = getShapePolylines('MOX_BROKEN', 16 / 9);
+    expect(brokenPolys.map((g) => g.char)).toEqual(['M', 'O', 'X']);
   });
 });

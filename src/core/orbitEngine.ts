@@ -30,8 +30,13 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
   const glyphIds = new Uint8Array(safeCount);
   const phases = new Float32Array(safeCount);
 
-  let aspect = 1.0, cachedShape = '', cachedAspect = -1, lastIsGlyph = false;
-  let simTime = 0, kineticEnergy = 0, escapeRatio = 0;
+  let aspect = 1.0,
+    cachedShape = '',
+    cachedAspect = -1,
+    lastIsGlyph = false;
+  let simTime = 0,
+    kineticEnergy = 0,
+    escapeRatio = 0;
 
   function syncTargets(shape: string): void {
     if (shape === cachedShape && aspect === cachedAspect) return;
@@ -41,14 +46,19 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
   }
 
   const isEscaped = (x: number, y: number, glyphMode: boolean): boolean =>
-    glyphMode ? (Math.abs(x) > aspect * 0.82 || Math.abs(y) > 0.66) : (x * x + y * y > R_NOMINAL * R_NOMINAL);
+    glyphMode
+      ? Math.abs(x) > aspect * 0.82 || Math.abs(y) > 0.66
+      : x * x + y * y > R_NOMINAL * R_NOMINAL;
 
   function recomputeStats(): void {
-    let energySum = 0, escaped = 0;
+    let energySum = 0,
+      escaped = 0;
     for (let i = 0; i < safeCount; i += 1) {
       const i2 = i * 2;
-      const x = positions[i2] ?? 0, y = positions[i2 + 1] ?? 0;
-      const vx = velocities[i2] ?? 0, vy = velocities[i2 + 1] ?? 0;
+      const x = positions[i2] ?? 0,
+        y = positions[i2 + 1] ?? 0;
+      const vx = velocities[i2] ?? 0,
+        vy = velocities[i2 + 1] ?? 0;
       const sSq = vx * vx + vy * vy;
       speeds[i] = Math.sqrt(sSq);
       energySum += 0.5 * sSq;
@@ -98,44 +108,72 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
     else if (isSlop && hasShape) syncTargets(shapeKey);
 
     const isTight = containment >= 0.85;
-    const wallX = aspect * 0.98, wallY = 0.98, tightCap = R_NOMINAL * 0.97;
-    const glyphCapX = aspect * 0.78, glyphCapY = 0.62;
-    const stiffness = 15 + gravity * 9, glyphDrag = Math.sqrt(stiffness) * 1.55;
+    const wallX = aspect * 0.98,
+      wallY = 0.98,
+      tightCap = R_NOMINAL * 0.97;
+    const glyphCapX = aspect * 0.78,
+      glyphCapY = 0.62;
+    const stiffness = 15 + gravity * 9,
+      glyphDrag = Math.sqrt(stiffness) * 1.55;
     const ptrActive = pointer.active && Number.isFinite(pointer.x) && Number.isFinite(pointer.y);
     const ptrStrength = clampFinite(pointer.strength, 0, 4, 1);
     const pvx = clampFinite(pointer.vx ?? 0, -6, 6, 0);
     const pvy = clampFinite(pointer.vy ?? 0, -6, 6, 0);
     const hasWake = pvx * pvx + pvy * pvy > 1e-4;
 
-    let energySum = 0, escaped = 0;
+    let energySum = 0,
+      escaped = 0;
 
     for (let i = 0; i < safeCount; i += 1) {
       const i2 = i * 2;
-      let x = positions[i2] ?? 0, y = positions[i2 + 1] ?? 0;
-      let vx = velocities[i2] ?? 0, vy = velocities[i2 + 1] ?? 0;
+      let x = positions[i2] ?? 0,
+        y = positions[i2 + 1] ?? 0;
+      let vx = velocities[i2] ?? 0,
+        vy = velocities[i2 + 1] ?? 0;
 
-      const phase = phases[i] ?? 0, band = bands[i] ?? 1;
+      const phase = phases[i] ?? 0,
+        band = bands[i] ?? 1;
       const r = Math.hypot(x, y);
       const rx = r > 1e-4 ? x / r : Math.cos(phase);
       const ry = r > 1e-4 ? y / r : Math.sin(phase);
-      const tx = -ry, ty = rx;
-      let ax = 0, ay = 0;
+      const tx = -ry,
+        ty = rx;
+      let ax = 0,
+        ay = 0;
 
       if (isGlyph) {
         const gx = (targetPositions[i2] ?? 0) + Math.cos(simTime * 2.4 + phase) * 0.008;
         const gy = (targetPositions[i2 + 1] ?? 0) + Math.sin(simTime * 2.1 + phase * 1.3) * 0.008;
-        ax += (gx - x) * stiffness - vx * glyphDrag + Math.sin(simTime * 4.5 + phase * 7) * jitter * 0.75;
-        ay += (gy - y) * stiffness - vy * glyphDrag + Math.cos(simTime * 3.9 + phase * 9) * jitter * 0.75;
+        ax +=
+          (gx - x) * stiffness -
+          vx * glyphDrag +
+          Math.sin(simTime * 4.5 + phase * 7) * jitter * 0.75;
+        ay +=
+          (gy - y) * stiffness -
+          vy * glyphDrag +
+          Math.cos(simTime * 3.9 + phase * 9) * jitter * 0.75;
       } else if (isSlop) {
         if (hasShape) {
           const pull = 1.4 + gravity * 1.6;
-          ax += ((targetPositions[i2] ?? 0) - x) * pull + tx * swirl * 0.32 + Math.sin(simTime * 7.3 + phase * 11 + i * 0.37) * jitter * 2.2;
-          ay += ((targetPositions[i2 + 1] ?? 0) - y) * pull + ty * swirl * 0.32 + Math.cos(simTime * 6.4 + phase * 13 + i * 0.53) * jitter * 2.2;
+          ax +=
+            ((targetPositions[i2] ?? 0) - x) * pull +
+            tx * swirl * 0.32 +
+            Math.sin(simTime * 7.3 + phase * 11 + i * 0.37) * jitter * 2.2;
+          ay +=
+            ((targetPositions[i2 + 1] ?? 0) - y) * pull +
+            ty * swirl * 0.32 +
+            Math.cos(simTime * 6.4 + phase * 13 + i * 0.53) * jitter * 2.2;
         } else {
           const pushOut = r < 0.94 ? (0.96 - r) * 1.65 * (1 - containment) : -(r - 0.94) * 0.45;
           const radialF = pushOut - gravity * 0.25 * r;
-          ax += rx * radialF + tx * swirl * 0.45 + Math.sin(simTime * 7.3 + phase * 11 + i * 0.37) * jitter * 2.1;
-          ay += ry * radialF + ty * swirl * 0.45 + Math.cos(simTime * 6.4 + phase * 13 + i * 0.53) * jitter * 2.1;
+          ax +=
+            rx * radialF +
+            tx * swirl * 0.45 +
+            Math.sin(simTime * 7.3 + phase * 11 + i * 0.37) * jitter * 2.1;
+          ay +=
+            ry * radialF +
+            ty * swirl * 0.45 +
+            Math.cos(simTime * 6.4 + phase * 13 + i * 0.53) * jitter * 2.1;
         }
       } else {
         const targetR = BAND_RADII[band] ?? 0.48;
@@ -149,7 +187,8 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
       }
 
       if (ptrActive) {
-        const dx = pointer.x - x, dy = pointer.y - y;
+        const dx = pointer.x - x,
+          dy = pointer.y - y;
         const rawSq = dx * dx + dy * dy;
         const dSq = rawSq + 0.08;
         const invDist = 1 / Math.sqrt(dSq);
@@ -173,7 +212,8 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
       const preSq = vx * vx + vy * vy;
       if (preSq > MAX_SPEED * MAX_SPEED) {
         const sc = MAX_SPEED / Math.sqrt(preSq);
-        vx *= sc; vy *= sc;
+        vx *= sc;
+        vy *= sc;
       }
 
       x += vx * dt;
@@ -181,29 +221,56 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
 
       if (isTight) {
         if (isGlyph) {
-          if (x > glyphCapX) { x = glyphCapX; vx = -Math.abs(vx) * 0.4; }
-          else if (x < -glyphCapX) { x = -glyphCapX; vx = Math.abs(vx) * 0.4; }
-          if (y > glyphCapY) { y = glyphCapY; vy = -Math.abs(vy) * 0.4; }
-          else if (y < -glyphCapY) { y = -glyphCapY; vy = Math.abs(vy) * 0.4; }
+          if (x > glyphCapX) {
+            x = glyphCapX;
+            vx = -Math.abs(vx) * 0.4;
+          } else if (x < -glyphCapX) {
+            x = -glyphCapX;
+            vx = Math.abs(vx) * 0.4;
+          }
+          if (y > glyphCapY) {
+            y = glyphCapY;
+            vy = -Math.abs(vy) * 0.4;
+          } else if (y < -glyphCapY) {
+            y = -glyphCapY;
+            vy = Math.abs(vy) * 0.4;
+          }
         } else {
           const nr = Math.hypot(x, y);
           if (nr > tightCap) {
-            const nrx = x / nr, nry = y / nr;
-            x = nrx * tightCap; y = nry * tightCap;
+            const nrx = x / nr,
+              nry = y / nr;
+            x = nrx * tightCap;
+            y = nry * tightCap;
             const vOut = vx * nrx + vy * nry;
-            if (vOut > 0) { vx -= nrx * vOut * 1.4; vy -= nry * vOut * 1.4; }
+            if (vOut > 0) {
+              vx -= nrx * vOut * 1.4;
+              vy -= nry * vOut * 1.4;
+            }
           }
         }
       }
 
       const bounce = isSlop ? 0.72 : 0.5;
-      if (x > wallX) { x = wallX; vx = -Math.abs(vx) * bounce; }
-      else if (x < -wallX) { x = -wallX; vx = Math.abs(vx) * bounce; }
-      if (y > wallY) { y = wallY; vy = -Math.abs(vy) * bounce; }
-      else if (y < -wallY) { y = -wallY; vy = Math.abs(vy) * bounce; }
+      if (x > wallX) {
+        x = wallX;
+        vx = -Math.abs(vx) * bounce;
+      } else if (x < -wallX) {
+        x = -wallX;
+        vx = Math.abs(vx) * bounce;
+      }
+      if (y > wallY) {
+        y = wallY;
+        vy = -Math.abs(vy) * bounce;
+      } else if (y < -wallY) {
+        y = -wallY;
+        vy = Math.abs(vy) * bounce;
+      }
 
-      positions[i2] = x; positions[i2 + 1] = y;
-      velocities[i2] = vx; velocities[i2 + 1] = vy;
+      positions[i2] = x;
+      positions[i2 + 1] = y;
+      velocities[i2] = vx;
+      velocities[i2 + 1] = vy;
       const sSq = vx * vx + vy * vy;
       speeds[i] = Math.sqrt(sSq);
       energySum += 0.5 * sSq;
@@ -216,27 +283,45 @@ export function createOrbitEngine(seed: number, count = 84): OrbitEngine {
 
   function applyImpulse(ox: number, oy: number, strength: number, global: boolean): number {
     const s = clampFinite(strength, 0, 3, 1);
-    const cx = clampFinite(ox, -3, 3, 0), cy = clampFinite(oy, -3, 3, 0);
+    const cx = clampFinite(ox, -3, 3, 0),
+      cy = clampFinite(oy, -3, 3, 0);
     for (let i = 0; i < safeCount; i += 1) {
       const i2 = i * 2;
-      const dx = (positions[i2] ?? 0) - cx, dy = (positions[i2 + 1] ?? 0) - cy;
-      const r = Math.hypot(dx, dy), phase = phases[i] ?? 0;
-      const rx = r > 1e-4 ? dx / r : Math.cos(phase), ry = r > 1e-4 ? dy / r : Math.sin(phase);
+      const dx = (positions[i2] ?? 0) - cx,
+        dy = (positions[i2 + 1] ?? 0) - cy;
+      const r = Math.hypot(dx, dy),
+        phase = phases[i] ?? 0;
+      const rx = r > 1e-4 ? dx / r : Math.cos(phase),
+        ry = r > 1e-4 ? dy / r : Math.sin(phase);
       const att = global ? 1 : 1 / (1 + r * 0.75);
       const rk = (0.95 + rng() * 1.15) * s * att;
       const tk = (rng() - 0.5) * (global ? 1.8 : 0.35) * s * att;
       let vx = (velocities[i2] ?? 0) + rx * rk - ry * tk;
       let vy = (velocities[i2 + 1] ?? 0) + ry * rk + rx * tk;
       const sSq = vx * vx + vy * vy;
-      if (sSq > MAX_SPEED * MAX_SPEED) { const sc = MAX_SPEED / Math.sqrt(sSq); vx *= sc; vy *= sc; }
-      velocities[i2] = vx; velocities[i2 + 1] = vy;
+      if (sSq > MAX_SPEED * MAX_SPEED) {
+        const sc = MAX_SPEED / Math.sqrt(sSq);
+        vx *= sc;
+        vy *= sc;
+      }
+      velocities[i2] = vx;
+      velocities[i2 + 1] = vy;
     }
     recomputeStats();
     return kineticEnergy;
   }
 
   const injectChaos = (strength: number): number => applyImpulse(0, 0, strength, true);
-  const pulseAt = (x: number, y: number, strength: number): number => applyImpulse(x, y, strength, false);
-  const snapshot = (): OrbitSnapshot => ({ count: safeCount, positions, speeds, bands, glyphIds, kineticEnergy, escapeRatio });
+  const pulseAt = (x: number, y: number, strength: number): number =>
+    applyImpulse(x, y, strength, false);
+  const snapshot = (): OrbitSnapshot => ({
+    count: safeCount,
+    positions,
+    speeds,
+    bands,
+    glyphIds,
+    kineticEnergy,
+    escapeRatio,
+  });
   return { setAspect, step, injectChaos, pulseAt, snapshot };
 }

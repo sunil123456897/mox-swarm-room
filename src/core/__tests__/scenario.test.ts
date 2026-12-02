@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ACTS, AGENTS, CANONICAL_ENDING_PATHS, CHAOS_REACTIONS, CHAOS_SPAM_REACTIONS, ENDINGS, SANDBOX_WORD_TRIGGERS,
+  ACTS,
+  AGENTS,
+  CANONICAL_ENDING_PATHS,
+  CHAOS_REACTIONS,
+  CHAOS_SPAM_REACTIONS,
+  ENDINGS,
+  SANDBOX_WORD_TRIGGERS,
 } from '../../content/scenarioScript';
 import {
   AUTHOR,
@@ -13,9 +19,8 @@ import {
 import { ENDING_IDS, INITIAL_METRICS, computePathMatrix, resolveEnding } from '../simReducer';
 import type { ChoiceIntent, EndingId, SimMetrics, StabilityTier } from '../types';
 
-const FORBIDDEN_RE =
-  /softclub|софтклуб|би-лоджик|ерип|dlia dashi|c:\\users\\|\/users\/|todo|lorem ipsum/i;
-const STALE_STEREOTYPE_RE = /ты абсолютно прав|позор для своего вида/i;
+const FORBIDDEN_RE = /c:\\users\\|\/users\/|sk-[a-z0-9]{16,}|ghp_[a-z0-9]{20,}|todo|lorem ipsum/i;
+const STALE_STEREOTYPE_RE = /ты абсолютно прав|позор для своего вида|kill -9/i;
 const GROK_CONFESSION_RE = /код я писать не буду/i;
 
 function clamp(v: number): number {
@@ -23,16 +28,19 @@ function clamp(v: number): number {
 }
 
 describe('scenarioScript & siteContent integrity', () => {
-  it('defines 5 acts with shuffled spec choices, 5..7 opening messages, and reactions', () => {
+  it('defines 5 acts with shuffled spec choices, 4..5 opening messages, diverse spec toneTags, and reactions', () => {
     expect(ACTS).toHaveLength(5);
     const allChoiceIds = new Set<string>();
+    const specToneTags = new Set<string>();
 
     ACTS.forEach((act, idx) => {
       expect(act.index).toBe(idx);
-      expect(act.opening.length).toBeGreaterThanOrEqual(5);
-      expect(act.opening.length).toBeLessThanOrEqual(7);
+      expect(act.opening.length).toBeGreaterThanOrEqual(4);
+      expect(act.opening.length).toBeLessThanOrEqual(5);
       expect(act.choices).toHaveLength(3);
-      expect(act.choices.some((c) => c.intent === 'spec')).toBe(true);
+      const specChoice = act.choices.find((c) => c.intent === 'spec');
+      expect(specChoice).toBeDefined();
+      if (specChoice) specToneTags.add(specChoice.toneTag);
 
       const actIds = new Set(act.choices.map((c) => c.id));
       expect(actIds.size).toBe(3);
@@ -45,6 +53,7 @@ describe('scenarioScript & siteContent integrity', () => {
     });
 
     expect(ACTS.every((a) => a.choices[0].intent === 'spec')).toBe(false);
+    expect(specToneTags.size).toBeGreaterThanOrEqual(3);
   });
 
   it('provides at least 3 chaos reaction scenes for every stability tier', () => {
@@ -69,7 +78,7 @@ describe('scenarioScript & siteContent integrity', () => {
     expect(counts.chaos_rebel).toBeLessThanOrEqual(120);
   });
 
-  it('resolves all 4 pure roleplay paths and CANONICAL_ENDING_PATHS accurately', () => {
+  it('resolves studio_ship, purple_slop, and all 4 CANONICAL_ENDING_PATHS accurately', () => {
     const evalIntents = (intents: readonly ChoiceIntent[]): EndingId => {
       let m: SimMetrics = { ...INITIAL_METRICS };
       intents.forEach((intent, idx) => {
@@ -86,8 +95,6 @@ describe('scenarioScript & siteContent integrity', () => {
 
     expect(evalIntents(['spec', 'spec', 'spec', 'spec', 'spec'])).toBe('studio_ship');
     expect(evalIntents(['slop', 'slop', 'slop', 'slop', 'slop'])).toBe('purple_slop');
-    expect(evalIntents(['sabotage', 'slop', 'sabotage', 'slop', 'sabotage'])).toBe('overengineered_void');
-    expect(evalIntents(['slop', 'chaos', 'slop', 'chaos', 'slop'])).toBe('chaos_rebel');
 
     for (const endingId of ENDING_IDS) {
       const path = CANONICAL_ENDING_PATHS[endingId];
@@ -126,6 +133,11 @@ describe('scenarioScript & siteContent integrity', () => {
       MOX_BRIDGE_ITEMS,
     });
     expect(corpus).not.toMatch(FORBIDDEN_RE);
+    const extraDeny = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+      .process?.env?.PRIVATE_DENYLIST;
+    if (extraDeny) {
+      expect(corpus).not.toMatch(new RegExp(extraDeny, 'i'));
+    }
     expect(corpus).not.toMatch(STALE_STEREOTYPE_RE);
     expect(corpus).not.toMatch(GROK_CONFESSION_RE);
   });
@@ -146,9 +158,10 @@ describe('scenarioScript & siteContent integrity', () => {
     }
   });
 
-  it('includes all 4 verified GitHub proof URLs', () => {
+  it('includes all 4 verified GitHub proof URLs with Perevod3 first', () => {
     const urls = VERIFIED_PROOFS.map((p) => p.url);
     expect(urls).toHaveLength(4);
+    expect(urls[0]).toContain('Perevod3');
     expect(urls.some((u) => u.includes('optimizationproblems/pull/460'))).toBe(true);
     expect(urls.some((u) => u.includes('heilbronn-site/pull/148'))).toBe(true);
     expect(urls.some((u) => u.includes('Exel_otchet'))).toBe(true);

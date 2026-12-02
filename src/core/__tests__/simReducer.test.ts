@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ACTS, CHAOS_REACTIONS, CHAOS_SPAM_REACTIONS, ENDINGS } from '../../content/scenarioScript';
 import {
-  CHAOS_CHAT_COOLDOWN_MS, ENDING_IDS, INITIAL_METRICS, MAX_CHAOS_PER_ACT,
-  createInitialState, deriveBuildState, projectSim, simReducer,
+  CHAOS_CHAT_COOLDOWN_MS,
+  ENDING_IDS,
+  INITIAL_METRICS,
+  MAX_CHAOS_PER_ACT,
+  createInitialState,
+  deriveBuildState,
+  projectSim,
+  simReducer,
 } from '../simReducer';
 import type { ChoiceIntent, EndingId, SimState } from '../types';
 
@@ -54,13 +60,19 @@ describe('simReducer', () => {
   it('reaches all 4 endings via concrete choice sequences and deduplicates unlockedEndings', () => {
     let state = createInitialState();
     for (const endingId of ENDING_IDS) {
-      state = playChoiceIndices(findSequenceForEnding(endingId), simReducer(state, { type: 'RESTART' }));
+      state = playChoiceIndices(
+        findSequenceForEnding(endingId),
+        simReducer(state, { type: 'RESTART' }),
+      );
       expect(projectSim(state).ending?.id).toBe(endingId);
       expect(state.unlockedEndings).toContain(endingId);
     }
     expect(state.unlockedEndings).toHaveLength(4);
 
-    const repeated = playChoiceIndices(findSequenceForEnding('studio_ship'), simReducer(state, { type: 'RESTART' }));
+    const repeated = playChoiceIndices(
+      findSequenceForEnding('studio_ship'),
+      simReducer(state, { type: 'RESTART' }),
+    );
     expect(repeated.unlockedEndings).toHaveLength(4);
   });
 
@@ -99,16 +111,28 @@ describe('simReducer', () => {
     expect(state.chaosEvents).toHaveLength(1);
     expect(state.revealedCount).toBe(revealedBefore + (state.chaosEvents[0]?.messages.length ?? 0));
 
-    const blocked = simReducer(state, { type: 'TRIGGER_CHAOS', nowMs: 1000 + CHAOS_CHAT_COOLDOWN_MS - 1, energy: 1.0 });
+    const blocked = simReducer(state, {
+      type: 'TRIGGER_CHAOS',
+      nowMs: 1000 + CHAOS_CHAT_COOLDOWN_MS - 1,
+      energy: 1.0,
+    });
     expect(blocked).toBe(state);
 
-    state = simReducer(state, { type: 'TRIGGER_CHAOS', nowMs: 1000 + CHAOS_CHAT_COOLDOWN_MS, energy: 1.0 });
+    state = simReducer(state, {
+      type: 'TRIGGER_CHAOS',
+      nowMs: 1000 + CHAOS_CHAT_COOLDOWN_MS,
+      energy: 1.0,
+    });
     expect(state.chaosEvents).toHaveLength(MAX_CHAOS_PER_ACT);
     const tier = projectSim(state).build.stabilityTier;
     expect(state.chaosEvents[0]?.messages[0]?.text).toBe(CHAOS_REACTIONS[tier][0]?.[0]?.text);
     expect(state.chaosEvents[1]?.messages[0]?.text).toBe(CHAOS_REACTIONS[tier][1]?.[0]?.text);
 
-    const capped = simReducer(state, { type: 'TRIGGER_CHAOS', nowMs: 1000 + CHAOS_CHAT_COOLDOWN_MS * 3, energy: 1.0 });
+    const capped = simReducer(state, {
+      type: 'TRIGGER_CHAOS',
+      nowMs: 1000 + CHAOS_CHAT_COOLDOWN_MS * 3,
+      energy: 1.0,
+    });
     expect(capped).toBe(state);
 
     const skipped = simReducer(state, { type: 'SKIP_REVEAL' });
@@ -116,15 +140,24 @@ describe('simReducer', () => {
     expect(projectSim(skipped).timeline.length).toBe(baseLen + totalChaosMsgs);
   });
 
-  it('satisfies deriveBuildState start and finish invariants with finite OrbitParams', () => {
+  it('satisfies deriveBuildState clean start, slop cue hijack, and finish invariants with finite OrbitParams', () => {
     const start = deriveBuildState(INITIAL_METRICS, 0, null);
-    expect(start.theme).toBe('slop');
-    expect(start.orbit.mode).toBe('slop');
-    expect(start.orbit.shape).toBe('MOX_BROKEN');
-    expect(start.kpiMode).toBe('fake_slop');
+    expect(start.theme).toBe('cleanup');
+    expect(start.orbit.mode).toBe('glyph');
+    expect(start.orbit.shape).toBe('MOX');
+    expect(start.kpiMode).toBe('verified_studio');
     expect(start.proofsMode).toBe('hidden');
     expect(start.proofsRevealed).toBe(false);
     expect(start.sandboxUnlocked).toBe(false);
+
+    const slopHijack = deriveBuildState(INITIAL_METRICS, 0, null, [], {
+      themeOverride: 'slop',
+      shapeOverride: 'MOX_BROKEN',
+    });
+    expect(slopHijack.theme).toBe('slop');
+    expect(slopHijack.orbit.mode).toBe('slop');
+    expect(slopHijack.orbit.shape).toBe('MOX_BROKEN');
+    expect(slopHijack.kpiMode).toBe('fake_slop');
 
     const finish = deriveBuildState({ craft: 88, rigor: 86, chaos: 12 }, 5, 'studio_ship');
     expect(finish.theme).toBe('studio');
@@ -135,8 +168,15 @@ describe('simReducer', () => {
     expect(finish.proofsRevealed).toBe(true);
     expect(finish.sandboxUnlocked).toBe(true);
 
-    for (const { orbit } of [start, finish]) {
-      for (const n of [orbit.gravity, orbit.swirl, orbit.damping, orbit.jitter, orbit.containment, orbit.speedScale]) {
+    for (const { orbit } of [start, slopHijack, finish]) {
+      for (const n of [
+        orbit.gravity,
+        orbit.swirl,
+        orbit.damping,
+        orbit.jitter,
+        orbit.containment,
+        orbit.speedScale,
+      ]) {
         expect(Number.isFinite(n)).toBe(true);
       }
     }
@@ -146,7 +186,8 @@ describe('simReducer', () => {
     const start = projectSim(createInitialState()).build;
     expect(start.layers).toHaveLength(5);
     expect(start.layers.every((l) => l.status === 'pending')).toBe(true);
-    expect(start.orbit.shape).toBe('MOX_BROKEN');
+    expect(start.theme).toBe('cleanup');
+    expect(start.orbit.shape).toBe('MOX');
 
     const act1Spec = projectSim(simReducer(playIntents(['spec']), { type: 'SKIP_REVEAL' })).build;
     expect(act1Spec.theme).toBe('cleanup');
@@ -155,20 +196,26 @@ describe('simReducer', () => {
     expect(act1Spec.orbit.shape).toBe('MOX');
     expect(act1Spec.headline).toContain('СЛОЙ 1');
 
-    const act1Sabotage = projectSim(simReducer(playIntents(['sabotage']), { type: 'SKIP_REVEAL' })).build;
+    const act1Sabotage = projectSim(
+      simReducer(playIntents(['sabotage']), { type: 'SKIP_REVEAL' }),
+    ).build;
     expect(act1Sabotage.theme).toBe('austere');
     expect(act1Sabotage.layers[0]?.status).toBe('sabotage');
     expect(act1Sabotage.orbit.shape).toBe('CIRCLE');
     expect(act1Sabotage.patchNote).toContain('Claude');
 
-    const act2Chaos = projectSim(simReducer(playIntents(['spec', 'chaos']), { type: 'SKIP_REVEAL' })).build;
+    const act2Chaos = projectSim(
+      simReducer(playIntents(['spec', 'chaos']), { type: 'SKIP_REVEAL' }),
+    ).build;
     expect(act2Chaos.theme).toBe('collapsed');
     expect(act2Chaos.layers[0]?.status).toBe('ok');
     expect(act2Chaos.layers[1]?.status).toBe('chaos');
     expect(act2Chaos.orbit.shape).toBe('404');
     expect(act2Chaos.patchNote).toContain('Grok');
 
-    const act3Spec = projectSim(simReducer(playIntents(['spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' })).build;
+    const act3Spec = projectSim(
+      simReducer(playIntents(['spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' }),
+    ).build;
     expect(act3Spec.theme).toBe('studio');
     expect(act3Spec.orbit.mode).toBe('glyph');
     expect(act3Spec.orbit.shape).toBe('MOX');
@@ -176,18 +223,35 @@ describe('simReducer', () => {
     expect(act3Spec.orbit.jitter).toBeLessThan(act1Spec.orbit.jitter);
   });
 
-  it('folds live activeCue DOM gags across Act 0, Act 1, and Act 2 reveals', () => {
-    // Act 0 opening: Claude renames chaos button and forces CIRCLE override
+  it('folds live activeCue DOM gags across Act 0 (clean -> slop -> CIRCLE), Act 1, and Act 2 reveals', () => {
+    // Act 0 opening: clean MOX -> a0_o1 Gemini slop hijack -> a0_o2 Claude CIRCLE + Бережная калибровка
     let s0 = createInitialState();
+    expect(projectSim(s0).build.theme).toBe('cleanup');
+    expect(projectSim(s0).build.orbit.shape).toBe('MOX');
+
+    let sawSlopHijack = false;
     let sawClaudeEdit = false;
     while (projectSim(s0).isRevealing) {
       s0 = simReducer(s0, { type: 'REVEAL_NEXT' });
-      const { activeCue, orbit } = projectSim(s0).build;
-      if (activeCue.chaosBtnLabel && activeCue.shapeOverride === 'CIRCLE') {
+      const { theme, activeCue, orbit } = projectSim(s0).build;
+      if (
+        !sawSlopHijack &&
+        theme === 'slop' &&
+        orbit.mode === 'slop' &&
+        orbit.shape === 'MOX_BROKEN'
+      ) {
+        sawSlopHijack = true;
+      }
+      if (
+        sawSlopHijack &&
+        activeCue.chaosBtnLabel === 'Бережная калибровка' &&
+        activeCue.shapeOverride === 'CIRCLE'
+      ) {
         sawClaudeEdit = true;
         expect(orbit.shape).toBe('CIRCLE');
       }
     }
+    expect(sawSlopHijack).toBe(true);
     expect(sawClaudeEdit).toBe(true);
 
     // Act 1 opening: NaN + autoChaosImpulse -> Gemini sticker_ok
@@ -221,16 +285,42 @@ describe('simReducer', () => {
     expect(sawRestored).toBe(true);
   });
 
+  it('catches GPT using it.skip in Act 1 spec choice a1_c2 and keeps studio_ship closing chaos button unlocked', () => {
+    const a1c2 = ACTS[1]?.choices.find((c) => c.id === 'a1_c2');
+    expect(a1c2?.intent).toBe('spec');
+    const reactionTexts = a1c2?.reactions.map((r) => r.text).join('\n') ?? '';
+    expect(reactionTexts).toContain('it.skip');
+    expect(a1c2?.reactions.some((r) => r.sender === 'gpt' && r.text.includes('it.skip'))).toBe(
+      true,
+    );
+
+    for (const msg of ENDINGS.studio_ship.closing) {
+      expect(msg.stageCue?.chaosBtnLabel ?? '').not.toContain('🔒');
+      expect(msg.stageCue?.chaosBtnDisabled).not.toBe(true);
+    }
+    const shipped = projectSim(
+      simReducer(playIntents(['spec', 'spec', 'spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' }),
+    );
+    expect(shipped.build.activeCue.chaosBtnLabel ?? '').not.toContain('🔒');
+    expect(shipped.build.activeCue.chaosBtnDisabled).not.toBe(true);
+  });
+
   it('derives diegetic Act 3 (4th act) proofsMode for verified, fake_hype, and broken_404', () => {
-    const verified = projectSim(simReducer(playIntents(['spec', 'spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' })).build;
+    const verified = projectSim(
+      simReducer(playIntents(['spec', 'spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' }),
+    ).build;
     expect(verified.proofsMode).toBe('verified');
     expect(verified.proofsRevealed).toBe(true);
 
-    const fakeHype = projectSim(simReducer(playIntents(['spec', 'spec', 'spec', 'slop']), { type: 'SKIP_REVEAL' })).build;
+    const fakeHype = projectSim(
+      simReducer(playIntents(['spec', 'spec', 'spec', 'slop']), { type: 'SKIP_REVEAL' }),
+    ).build;
     expect(fakeHype.proofsMode).toBe('fake_hype');
     expect(fakeHype.proofsRevealed).toBe(false);
 
-    const broken404 = projectSim(simReducer(playIntents(['spec', 'spec', 'spec', 'chaos']), { type: 'SKIP_REVEAL' })).build;
+    const broken404 = projectSim(
+      simReducer(playIntents(['spec', 'spec', 'spec', 'chaos']), { type: 'SKIP_REVEAL' }),
+    ).build;
     expect(broken404.proofsMode).toBe('broken_404');
     expect(broken404.proofsRevealed).toBe(false);
   });
@@ -308,7 +398,9 @@ describe('simReducer', () => {
   });
 
   it('deduplicates SANDBOX_WORD_REACT and escalates CHAOS_SPAM across tiers 4 -> 5 -> 8', () => {
-    let state = simReducer(playIntents(['spec', 'spec', 'spec', 'spec', 'spec']), { type: 'SKIP_REVEAL' });
+    let state = simReducer(playIntents(['spec', 'spec', 'spec', 'spec', 'spec']), {
+      type: 'SKIP_REVEAL',
+    });
     const baseLen = projectSim(state).timeline.length;
 
     state = simReducer(state, { type: 'SANDBOX_WORD_REACT', word: '  claude!! ' });

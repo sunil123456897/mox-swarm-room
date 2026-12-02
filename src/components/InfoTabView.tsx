@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   AUTHOR,
   MOX_BRIDGE_ITEMS,
@@ -9,18 +10,39 @@ import {
 
 export interface InfoTabViewProps {
   tab: 'workflow' | 'stack';
+  scrollToProofsKey?: number;
 }
 
 const ExternalIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d="M6.5 3.5h6v6M12.5 3.5 5 11" />
   </svg>
 );
 
-export function InfoTabView({ tab }: InfoTabViewProps) {
+export function InfoTabView({ tab, scrollToProofsKey = 0 }: InfoTabViewProps) {
+  useEffect(() => {
+    if (tab !== 'workflow' || scrollToProofsKey <= 0) return;
+    document.getElementById('proofs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [tab, scrollToProofsKey]);
+
   if (tab === 'stack') {
     return (
-      <main className="flex-1 min-h-0 overflow-y-auto">
+      <main
+        id="panel-stack"
+        role="tabpanel"
+        aria-labelledby="tab-stack"
+        className="flex-1 min-h-0 overflow-y-auto"
+      >
         <article className="mx-auto max-w-3xl px-5 py-8 lg:py-10 space-y-10">
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-3xl">
@@ -34,7 +56,10 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
 
           <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
             {STACK_ITEMS.map((item) => (
-              <div key={item.category} className="grid gap-1.5 py-4 sm:grid-cols-[190px_1fr] sm:gap-6">
+              <div
+                key={item.category}
+                className="grid gap-1.5 py-4 sm:grid-cols-[190px_1fr] sm:gap-6"
+              >
                 <dt className="text-xs font-medium text-[var(--ink-muted)]">{item.category}</dt>
                 <dd className="space-y-1.5">
                   <div className="font-mono text-sm font-medium text-[var(--ink)]">{item.tech}</div>
@@ -43,7 +68,9 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
                   </p>
                   {item.rejected && (
                     <p className="max-w-[65ch] text-xs leading-relaxed text-[var(--ink-muted)]">
-                      <span className="font-mono font-medium text-[var(--ink)]">От чего отказался:</span>{' '}
+                      <span className="font-mono font-medium text-[var(--ink)]">
+                        От чего отказался:
+                      </span>{' '}
                       {item.rejected}
                     </p>
                   )}
@@ -58,7 +85,10 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
             </h2>
             <ul className="mt-3 space-y-2.5">
               {MOX_BRIDGE_ITEMS.map((line, idx) => (
-                <li key={line} className="flex gap-3 max-w-[68ch] text-sm leading-relaxed text-[var(--ink)]">
+                <li
+                  key={line}
+                  className="flex gap-3 max-w-[68ch] text-sm leading-relaxed text-[var(--ink)]"
+                >
                   <span className="pt-0.5 font-mono text-xs font-medium text-[var(--accent)] tabular-nums">
                     0{idx + 1}
                   </span>
@@ -73,7 +103,12 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
   }
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto">
+    <main
+      id="panel-workflow"
+      role="tabpanel"
+      aria-labelledby="tab-workflow"
+      className="flex-1 min-h-0 overflow-y-auto"
+    >
       <article className="mx-auto max-w-3xl px-5 py-8 lg:py-10 space-y-10">
         <header className="space-y-3 border-b border-[var(--border)] pb-6">
           <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-3xl">
@@ -84,15 +119,30 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
             модели ошибались и какие проверки закрывают качество результата.
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-1 text-sm">
-            <a href={AUTHOR.telegramUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[var(--accent)] underline decoration-sky-400/40 underline-offset-4 hover:decoration-sky-300">
+            <a
+              href={AUTHOR.telegramUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-[var(--accent)]"
+            >
               <span>Telegram ({AUTHOR.telegramHandle})</span>
               <ExternalIcon />
             </a>
-            <a href={AUTHOR.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[var(--ink)] underline decoration-[var(--border)] underline-offset-4 hover:decoration-[var(--ink-muted)]">
+            <a
+              href={AUTHOR.githubUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-[var(--ink)] underline decoration-[var(--border)] underline-offset-4 hover:decoration-[var(--ink-muted)]"
+            >
               <span>GitHub ({AUTHOR.githubHandle})</span>
               <ExternalIcon />
             </a>
-            <a href={AUTHOR.repoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[var(--ink)] underline decoration-[var(--border)] underline-offset-4 hover:decoration-[var(--ink-muted)]">
+            <a
+              href={AUTHOR.repoUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-[var(--ink)] underline decoration-[var(--border)] underline-offset-4 hover:decoration-[var(--ink-muted)]"
+            >
               <span>Исходники и AI_WORKLOG</span>
               <ExternalIcon />
             </a>
@@ -105,8 +155,13 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
           </h2>
           <ol className="mt-3 space-y-2.5">
             {THREE_REASONS.map((reason, idx) => (
-              <li key={reason} className="flex gap-3 max-w-[68ch] text-sm leading-relaxed text-[var(--ink)]">
-                <span className="pt-0.5 font-mono text-xs font-medium text-[var(--accent)] tabular-nums">0{idx + 1}</span>
+              <li
+                key={reason}
+                className="flex gap-3 max-w-[68ch] text-sm leading-relaxed text-[var(--ink)]"
+              >
+                <span className="pt-0.5 font-mono text-xs font-medium text-[var(--accent)] tabular-nums">
+                  0{idx + 1}
+                </span>
                 <span>{reason}</span>
               </li>
             ))}
@@ -121,8 +176,14 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
               </h2>
               <ul className="mt-3 space-y-2.5">
                 {block.items.map((line) => (
-                  <li key={line} className="flex gap-2.5 max-w-[70ch] text-sm leading-relaxed text-[var(--ink-muted)]">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ink-muted)]/60" aria-hidden="true" />
+                  <li
+                    key={line}
+                    className="flex gap-2.5 max-w-[70ch] text-sm leading-relaxed text-[var(--ink-muted)]"
+                  >
+                    <span
+                      className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ink-muted)]/60"
+                      aria-hidden="true"
+                    />
                     <span>{line}</span>
                   </li>
                 ))}
@@ -131,7 +192,7 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
           ))}
         </div>
 
-        <section className="border-t border-[var(--border)] pt-8">
+        <section id="proofs" className="border-t border-[var(--border)] pt-8">
           <h2 className="font-display text-lg font-semibold tracking-[-0.015em] text-[var(--ink)]">
             Проверенные результаты и репозитории
           </h2>
@@ -145,7 +206,9 @@ export function InfoTabView({ tab }: InfoTabViewProps) {
                 className="flex flex-col justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--ink-muted)] hover:bg-[var(--surface-2)]"
               >
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-mono text-xs font-medium text-[var(--accent)] tabular-nums">{proof.metric}</span>
+                  <span className="font-mono text-xs font-medium text-[var(--accent)] tabular-nums">
+                    {proof.metric}
+                  </span>
                   <ExternalIcon />
                 </div>
                 <div className="text-sm font-medium text-[var(--ink)]">{proof.label}</div>

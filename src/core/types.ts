@@ -10,6 +10,7 @@ export type ProofsMode = 'hidden' | 'verified' | 'fake_hype' | 'broken_404';
 export type AudioCue = 'msg' | 'choice' | 'chaos' | 'ending' | 'mutate' | 'snap' | 'ripple';
 
 export interface StageCue {
+  readonly themeOverride?: VisualTheme | 'normal';
   readonly chaosBtnLabel?: string;
   readonly chaosBtnDisabled?: boolean;
   readonly brandOverride?: string;
@@ -34,7 +35,11 @@ export interface AgentProfile {
   readonly color: string;
 }
 
-export interface SimMetrics { readonly craft: number; readonly rigor: number; readonly chaos: number; }
+export interface SimMetrics {
+  readonly craft: number;
+  readonly rigor: number;
+  readonly chaos: number;
+}
 
 export interface ChatMessage {
   readonly id: string;
@@ -177,7 +182,24 @@ export interface AudioSynth {
   play(cue: AudioCue, intensity?: number, variant?: string): void;
   dispose(): void;
 }
-export interface VerifiedProof { readonly id: string; readonly label: string; readonly metric: string; readonly summary: string; readonly url: string; }
-export interface WorkflowBlock { readonly title: string; readonly items: readonly string[]; }
-export interface StackItem { readonly category: string; readonly tech: string; readonly rationale: string; readonly rejected?: string; }
-export interface SandboxWordTrigger { readonly words: readonly string[]; readonly message: ChatMessage; }
+export interface VerifiedProof {
+  readonly id: string;
+  readonly label: string;
+  readonly metric: string;
+  readonly summary: string;
+  readonly url: string;
+}
+export interface WorkflowBlock {
+  readonly title: string;
+  readonly items: readonly string[];
+}
+export interface StackItem {
+  readonly category: string;
+  readonly tech: string;
+  readonly rationale: string;
+  readonly rejected?: string;
+}
+export interface SandboxWordTrigger {
+  readonly words: readonly string[];
+  readonly message: ChatMessage;
+}

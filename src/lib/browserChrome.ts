@@ -28,7 +28,13 @@ let easterEggRegistered = false;
 export function setThemeFavicon(theme: VisualTheme): void {
   if (typeof document === 'undefined') return;
   const key: FaviconKey =
-    theme === 'slop' ? 'slop' : theme === 'austere' ? 'austere' : theme === 'collapsed' ? 'collapsed' : 'studio';
+    theme === 'slop'
+      ? 'slop'
+      : theme === 'austere'
+        ? 'austere'
+        : theme === 'collapsed'
+          ? 'collapsed'
+          : 'studio';
   if (key === lastFaviconKey) return;
   lastFaviconKey = key;
 
