@@ -3,7 +3,9 @@ import { buildLogoSvgMarkup } from '../../lib/exportLogo';
 import {
   computeShapeFourier3D,
   createFourierEngine,
+  evalFourierCurveBuffers3D,
   evalFourierPoint3D,
+  LOOP_SAMPLES,
   MAX_FOURIER_HARMONICS,
   project3D,
 } from '../fourierEngine';
@@ -20,7 +22,7 @@ const CLAUDE_ORBIT = deriveBuildState({ craft: 52, rigor: 30, chaos: 40 }, 1, nu
   shapeOverride: 'CIRCLE',
 }).orbit;
 
-describe('fourierEngine 3D real-vector astrolabe', () => {
+describe('fourierEngine 3D circular astrolabe & phase-aligned morph', () => {
   it('is strictly deterministic for the same seed and progresses live draw from 0.24 -> 1.0', () => {
     const a = createFourierEngine(1337);
     const b = createFourierEngine(1337);
@@ -38,20 +40,45 @@ describe('fourierEngine 3D real-vector astrolabe', () => {
     expect(a.snapshot().phase).toBe(b.snapshot().phase);
     expect(a.snapshot().drawProgress).toBe(b.snapshot().drawProgress);
     expect(a.snapshot().chaosEnergy).toBe(b.snapshot().chaosEnergy);
+    expect(a.snapshot().trauma).toBeGreaterThan(0.4);
+    expect(a.snapshot().hitStopRemaining).toBeGreaterThan(0);
 
     a.resetDraw();
     expect(a.snapshot().drawProgress).toBe(0);
     expect(a.snapshot().phase).toBe(0);
   });
 
-  it('resets drawProgress to 0 when shape changes so the new object draws live from scratch', () => {
+  it('morphs smoothly between MOX and CAR preserving true 3D circle invariants (|U|=|V|=R, U⊥V) mid-morph', () => {
     const engine = createFourierEngine(42);
-    for (let i = 0; i < 120; i += 1) engine.step(1 / 60, STUDIO_ORBIT);
-    expect(engine.snapshot().drawProgress).toBeGreaterThan(0.5);
+    for (let i = 0; i < 60; i += 1) engine.step(1 / 60, STUDIO_ORBIT);
+    expect(engine.snapshot().drawProgress).toBeGreaterThan(0.35);
 
     engine.step(0, { ...STUDIO_ORBIT, shape: 'CAR' });
-    expect(engine.snapshot().drawProgress).toBe(0);
-    expect(engine.snapshot().curve.shape).toBe('CAR');
+    const startSnap = engine.snapshot();
+    expect(startSnap.isMorphing).toBe(true);
+    expect(startSnap.morphProgress).toBe(0);
+    expect(startSnap.drawProgress).toBe(1);
+    expect(startSnap.curve.shape).toBe('CAR');
+
+    // Step to mid-morph (~0.42s) and verify every 3D epicycle stays a pure circle
+    for (let i = 0; i < 25; i += 1) engine.step(1 / 60, { ...STUDIO_ORBIT, shape: 'CAR' });
+    const midSnap = engine.snapshot();
+    expect(midSnap.isMorphing).toBe(true);
+    expect(midSnap.morphProgress).toBeGreaterThan(0.35);
+    expect(midSnap.morphProgress).toBeLessThan(0.7);
+    for (const t of midSnap.curve.terms.slice(0, 32)) {
+      const lu = Math.hypot(t.ux, t.uy, t.uz);
+      const lv = Math.hypot(t.vx, t.vy, t.vz);
+      const dot = t.ux * t.vx + t.uy * t.vy + t.uz * t.vz;
+      expect(Math.abs(lu - t.radius)).toBeLessThan(1e-5);
+      expect(Math.abs(lv - t.radius)).toBeLessThan(1e-5);
+      expect(Math.abs(dot)).toBeLessThan(1e-5);
+    }
+
+    // Complete morph cleanly
+    for (let i = 0; i < 40; i += 1) engine.step(1 / 60, { ...STUDIO_ORBIT, shape: 'CAR' });
+    expect(engine.snapshot().isMorphing).toBe(false);
+    expect(engine.snapshot().morphProgress).toBe(1);
   });
 
   it('stays finite and non-NaN even on huge dtSec = 10.0, NaN, and negative dt', () => {
@@ -64,7 +91,10 @@ describe('fourierEngine 3D real-vector astrolabe', () => {
     const snap = engine.snapshot();
     expect(Number.isFinite(snap.phase)).toBe(true);
     expect(Number.isFinite(snap.drawProgress)).toBe(true);
+    expect(Number.isFinite(snap.morphProgress)).toBe(true);
+    expect(Number.isFinite(snap.displayHarmonics)).toBe(true);
     expect(Number.isFinite(snap.chaosEnergy)).toBe(true);
+    expect(Number.isFinite(snap.trauma)).toBe(true);
     expect(Number.isFinite(snap.escapeRatio)).toBe(true);
     expect(snap.curve.terms.length).toBeGreaterThan(0);
   });
@@ -102,14 +132,32 @@ describe('fourierEngine 3D real-vector astrolabe', () => {
     expect(zMax - zMin).toBeGreaterThan(0.2);
   });
 
-  it('reconstructs bold 3D MOX, Cyrillic ИВАН, 404, and 3D sports CAR accurately at 160 circles with real Z depth', () => {
+  it('reconstructs sculpted 3D MOX, Cyrillic ИВАН, 404, and GT3 CAR accurately with real Z depth and recurrence parity', () => {
     expect(normalizeLogoText('  иван!!  ')).toBe('ИВАН');
     expect(normalizeLogoText('!!!')).toBe('MOX');
     expect(normalizeLogoText('ABCDEFGHIJ')).toBe('ABCDEFGH');
 
+    const xsBuf = new Float32Array(LOOP_SAMPLES);
+    const ysBuf = new Float32Array(LOOP_SAMPLES);
+    const zsBuf = new Float32Array(LOOP_SAMPLES);
+
     for (const shape of ['MOX', 'ИВАН', '404', 'CAR'] as const) {
       const curve = computeShapeFourier3D(shape, 1.5);
       expect(curve.terms.length).toBeGreaterThan(40);
+      expect(curve.maxY).toBeGreaterThan(curve.minY);
+
+      evalFourierCurveBuffers3D(curve, MAX_FOURIER_HARMONICS, 0.35, xsBuf, ysBuf, zsBuf);
+      // Verify recurrence buffer matches exact trig evaluator within 1e-4
+      for (let i = 0; i < curve.sampleCount; i += 16) {
+        const [ex, ey, ez] = evalFourierPoint3D(
+          curve,
+          i / curve.sampleCount,
+          MAX_FOURIER_HARMONICS,
+          0.35,
+        );
+        expect(Math.hypot(xsBuf[i]! - ex, ysBuf[i]! - ey, zsBuf[i]! - ez)).toBeLessThan(1e-4);
+      }
+
       let errSum = 0;
       let count = 0;
       let zMin = Infinity;
@@ -134,12 +182,12 @@ describe('fourierEngine 3D real-vector astrolabe', () => {
       }
 
       expect(count).toBeGreaterThan(80);
-      expect(errSum / count).toBeLessThan(0.055);
-      expect(zMax - zMin).toBeGreaterThan(0.22);
+      expect(errSum / count).toBeLessThan(0.035);
+      expect(zMax - zMin).toBeGreaterThan(0.24);
     }
   });
 
-  it('separates slop escapeRatio (> 0.15) from studio containment (=== 0) and damps chaos', () => {
+  it('separates slop escapeRatio (> 0.15) from studio containment (=== 0) and damps chaos & trauma', () => {
     const slopEng = createFourierEngine(42);
     const studioEng = createFourierEngine(42);
     for (let i = 0; i < 60; i += 1) {
@@ -151,17 +199,21 @@ describe('fourierEngine 3D real-vector astrolabe', () => {
 
     const spiked = studioEng.injectChaos(1.4);
     expect(spiked).toBeGreaterThan(0.8);
+    expect(studioEng.snapshot().trauma).toBeGreaterThan(0.5);
     for (let i = 0; i < 120; i += 1) studioEng.step(1 / 60, STUDIO_ORBIT);
     expect(studioEng.snapshot().chaosEnergy).toBeLessThan(spiked * 0.15);
+    expect(studioEng.snapshot().trauma).toBeLessThan(0.02);
+    expect(studioEng.snapshot().hitStopRemaining).toBe(0);
     expect(studioEng.snapshot().escapeRatio).toBe(0);
   });
 
   it('projects 3D points cleanly across camera rotations and zoom without NaN or collapse', () => {
     const cam: Camera3D = { yaw: 0.45, pitch: -0.25, focal: 3.6, zoom: 1.25 };
-    const front = project3D(0.5, 0.2, 0.15, cam, 400, 300, 260);
-    const back = project3D(0.5, 0.2, -0.15, cam, 400, 300, 260);
+    const front = project3D(0.5, 0.2, -0.155, cam, 400, 300, 260);
+    const back = project3D(0.5, 0.2, 0.155, cam, 400, 300, 260);
     expect(Number.isFinite(front.x)).toBe(true);
     expect(Number.isFinite(front.y)).toBe(true);
+    expect(front.scale).toBeGreaterThan(back.scale);
     expect(Math.hypot(front.x - back.x, front.y - back.y)).toBeGreaterThan(10);
   });
 

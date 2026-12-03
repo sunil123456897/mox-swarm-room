@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ACTS, AGENTS } from '../content/scenarioScript';
 import { AUTHOR, THREE_REASONS } from '../content/siteContent';
 import type { AgentId, SenderId, SimAction, SimProjection, SimState } from '../core/types';
@@ -17,18 +17,26 @@ export interface SwarmChatPanelProps {
   chatPaused: boolean;
   onToggleChatPause: () => void;
   onNextStep: () => void;
+  deepLinkActive?: boolean;
 }
 
 const isAgent = (s: SenderId): s is AgentId =>
   s === 'gpt' || s === 'claude' || s === 'gemini' || s === 'grok';
 const TYPING_STATUS: Readonly<Record<SenderId, string>> = {
-  gpt: 'GPT формулирует инварианты…',
-  claude: 'Claude смягчает формулировки…',
-  gemini: 'Gemini ставит пакет из npm…',
-  grok: 'Grok готовит прожарку…',
+  gpt: 'GPT проверяет инварианты…',
+  claude: 'Claude правит стиль…',
+  gemini: 'Gemini ставит пакет…',
+  grok: 'Grok режет правду…',
   system: 'Система проверяет политику…',
   user: 'Иван печатает…',
 };
+const ACT_SHORT_TITLES = [
+  'Бриф MOX',
+  'Физика без NaN',
+  'Рефактор и 19 МБ',
+  'Пруфы без хайпа',
+  'Финальный релиз',
+] as const;
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
@@ -48,25 +56,33 @@ export function SwarmChatPanel({
   chatPaused,
   onToggleChatPause,
   onNextStep,
+  deepLinkActive = false,
 }: SwarmChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const endingRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  const [scrolledDown, setScrolledDown] = useState(false);
   const showEnding = Boolean(projection.ending && !projection.isRevealing);
 
   useEffect(() => {
     stickRef.current = true;
     const el = scrollRef.current;
     if (el) {
-      el.scrollTop = el.scrollHeight;
+      el.scrollTop = deepLinkActive ? 0 : el.scrollHeight;
       lastScrollTopRef.current = el.scrollTop;
     }
-  }, [state.runEpoch]);
+  }, [state.runEpoch, deepLinkActive]);
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || !stickRef.current) return;
+    if (!el) return;
+    if (deepLinkActive) {
+      el.scrollTop = 0;
+      lastScrollTopRef.current = 0;
+      return;
+    }
+    if (!stickRef.current) return;
     const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
     const endEl = endingRef.current;
     if (showEnding && endEl && el.clientHeight - endEl.offsetHeight < 96) {
@@ -78,13 +94,20 @@ export function SwarmChatPanel({
     } else {
       el.scrollTo({ top: el.scrollHeight, behavior });
     }
-  }, [projection.visibleMessages.length, projection.activeChoices, showEnding, showTypingBubble]);
+  }, [
+    projection.visibleMessages.length,
+    projection.activeChoices,
+    showEnding,
+    showTypingBubble,
+    deepLinkActive,
+  ]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     const prevTop = lastScrollTopRef.current;
     lastScrollTopRef.current = el.scrollTop;
+    setScrolledDown(el.scrollTop > 8);
     const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     if (el.scrollTop < prevTop - 2 && distFromBottom > 48) {
       stickRef.current = false;
@@ -105,10 +128,15 @@ export function SwarmChatPanel({
     return ids;
   }, [projection.visibleMessages]);
 
-  const actTitle =
+  const actFullTitle =
     showEnding && projection.ending
       ? projection.ending.title
       : (ACTS[projection.currentActIndex]?.title ?? '');
+  const actTitle = deepLinkActive
+    ? '3D-песочница'
+    : showEnding && projection.ending
+      ? projection.ending.title
+      : (ACT_SHORT_TITLES[projection.currentActIndex] ?? actFullTitle);
   const typingText = projection.nextSpeaker
     ? TYPING_STATUS[projection.nextSpeaker]
     : 'Рой синхронизируется…';
@@ -118,9 +146,9 @@ export function SwarmChatPanel({
       aria-label="Чат роя агентов"
       className="flex flex-1 min-h-0 flex-col bg-[var(--bg)] overflow-hidden"
     >
-      <div className="shrink-0 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)]/70 px-3 py-1 sm:py-2 lg:px-4">
+      <div className="shrink-0 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[var(--bg)] px-3 py-1 sm:py-1.5 lg:px-4">
         <div className="flex shrink-0 items-center gap-1.5">
-          <nav aria-label="Навигация по актам" className="flex items-center gap-0.5 sm:gap-1">
+          <nav aria-label="Навигация по актам" className="flex items-center gap-0.5">
             {ACTS.map((act) => {
               const done = act.index < state.choices.length;
               const current = !showEnding && act.index === projection.currentActIndex;
@@ -133,15 +161,15 @@ export function SwarmChatPanel({
                   aria-label={`Акт ${act.index + 1}: ${act.title}`}
                   aria-current={current ? 'step' : undefined}
                   onClick={() => dispatch({ type: 'REWIND', targetActIndex: act.index })}
-                  className="group inline-flex h-11 w-8 items-center justify-center sm:h-7 sm:w-7 disabled:cursor-default cursor-pointer"
+                  className="group inline-flex h-11 w-7 items-center justify-center sm:h-7 sm:w-6 disabled:cursor-default cursor-pointer"
                 >
                   <span
-                    className={`inline-flex h-7 w-7 items-center justify-center rounded font-mono text-xs font-medium tabular-nums transition-colors ${
+                    className={`inline-flex h-6 w-6 items-center justify-center border-b-2 font-mono text-xs font-medium tabular-nums transition-colors ${
                       current
-                        ? 'border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                        ? 'border-[var(--accent)] text-[var(--accent)]'
                         : done
-                          ? 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--ink)] group-hover:border-[var(--ink-muted)]'
-                          : 'border border-transparent text-[var(--ink-muted)]/55'
+                          ? 'border-white/20 text-[var(--ink)] group-hover:border-white/50'
+                          : 'border-transparent text-[var(--ink-muted)]/45'
                     }`}
                   >
                     {act.index + 1}
@@ -156,16 +184,18 @@ export function SwarmChatPanel({
             aria-label="Скорость сообщений"
             aria-pressed={speed === 2}
             onClick={onToggleSpeed}
-            className={`inline-flex h-7 items-center justify-center rounded border px-2 font-mono text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+            className={`inline-flex h-7 items-center justify-center rounded px-1.5 font-mono text-xs font-medium tabular-nums transition-colors cursor-pointer ${
               speed === 2
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                : 'text-[var(--ink-muted)] hover:bg-white/[0.05] hover:text-[var(--ink)]'
             }`}
           >
             {speed}×
           </button>
         </div>
-        <span className="min-w-0 truncate text-xs text-[var(--ink-muted)]">{actTitle}</span>
+        <span title={actFullTitle} className="min-w-0 truncate text-xs text-[var(--ink-muted)]">
+          {actTitle}
+        </span>
       </div>
 
       <div
@@ -173,6 +203,15 @@ export function SwarmChatPanel({
         onScroll={handleScroll}
         aria-live="polite"
         aria-relevant="additions"
+        style={
+          scrolledDown && !deepLinkActive
+            ? {
+                maskImage: 'linear-gradient(to bottom, transparent 0, black 16px, black 100%)',
+                WebkitMaskImage:
+                  'linear-gradient(to bottom, transparent 0, black 16px, black 100%)',
+              }
+            : undefined
+        }
         className="flex-1 min-h-0 overflow-y-auto px-3 py-3 lg:px-4 space-y-2.5"
       >
         {projection.visibleMessages.map((msg) => {
@@ -237,6 +276,18 @@ export function SwarmChatPanel({
             </div>
           );
         })}
+
+        {deepLinkActive && (
+          <div className="msg-enter rounded-lg border border-[var(--accent-border)]/70 bg-[var(--accent-soft)]/35 px-3 py-2 text-xs leading-snug text-[var(--ink)]/90 space-y-1">
+            <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--accent)]">
+              STUDIO · SANDBOX
+            </p>
+            <p>
+              Открыт прямой режим 3D-песочницы: вращайте сцену, вводите любое слово или меняйте N.
+              Чтобы запустить 5-актовый сюжет с 4 моделями, нажмите «Пройти историю роя».
+            </p>
+          </div>
+        )}
 
         {showTypingBubble && projection.nextSpeaker && projection.nextSpeaker !== 'user' && (
           <div
@@ -357,59 +408,98 @@ export function SwarmChatPanel({
       </div>
 
       {projection.isRevealing && (
-        <div className="shrink-0 flex items-center justify-between gap-2 border-t border-[var(--border)]/70 bg-[var(--surface)]/80 px-3 py-1.5 lg:px-4">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[var(--bg)]/95 px-3 py-1.5 lg:px-4">
           <div className="min-w-0 flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-            <span
-              className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
-                chatPaused ? 'bg-amber-400' : 'bg-[var(--accent)]'
-              }`}
-              aria-hidden="true"
-            />
-            <span className="truncate">{chatPaused ? 'Чат на паузе' : typingText}</span>
+            {deepLinkActive ? (
+              <>
+                <span
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]/60"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Песочница · пауза</span>
+              </>
+            ) : chatPaused ? (
+              <>
+                <span
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Чат на паузе</span>
+              </>
+            ) : !showTypingBubble ? (
+              <>
+                <span
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{typingText}</span>
+              </>
+            ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              aria-label={chatPaused ? 'Продолжить авточат' : 'Поставить чат на паузу'}
-              onClick={onToggleChatPause}
-              className={`min-h-[34px] rounded border px-2 text-xs font-medium transition-colors cursor-pointer ${
-                chatPaused
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {chatPaused ? 'Дальше' : 'Пауза'}
-            </button>
-            <button
-              type="button"
-              onClick={onNextStep}
-              className="min-h-[34px] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer"
-            >
-              Далее
-            </button>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'SKIP_REVEAL' })}
-              className="min-h-[34px] rounded border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--ink-muted)] cursor-pointer"
-            >
-              {projection.ending ? 'К итогу' : 'К выбору'}
-            </button>
-          </div>
+          {!deepLinkActive && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                aria-label={chatPaused ? 'Продолжить авточат' : 'Поставить чат на паузу'}
+                title={chatPaused ? 'Продолжить авточат' : 'Пауза чата'}
+                onClick={onToggleChatPause}
+                className={`inline-flex min-h-[34px] w-[34px] items-center justify-center rounded-md border transition-colors cursor-pointer ${
+                  chatPaused
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                    : 'border-white/10 bg-white/[0.03] text-[var(--ink-muted)] hover:border-white/25 hover:text-[var(--ink)]'
+                }`}
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d={
+                      chatPaused
+                        ? 'M4.75 3.25 12.5 8l-7.75 4.75V3.25Z'
+                        : 'M5.5 3.25v9.5M10.5 3.25v9.5'
+                    }
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={onNextStep}
+                className="min-h-[34px] rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-xs font-medium text-[var(--ink)] hover:bg-white/[0.09] cursor-pointer"
+              >
+                Далее
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'SKIP_REVEAL' })}
+                className="min-h-[34px] rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-xs font-medium text-[var(--ink)] hover:bg-white/[0.09] cursor-pointer"
+              >
+                {projection.ending ? 'К итогу' : 'К выбору'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {projection.activeChoices && (
-        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:px-4">
+        <div className="shrink-0 border-t border-white/[0.06] bg-[var(--bg)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:px-4">
           <div className="flex flex-col gap-1.5">
             {projection.activeChoices.map((choice) => (
               <button
                 key={choice.id}
                 type="button"
                 onClick={() => dispatch({ type: 'CHOOSE', choiceId: choice.id })}
-                className="group flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-left text-sm text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-2)] cursor-pointer"
+                className="group flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3.5 py-2 text-left text-sm text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:bg-white/[0.07] cursor-pointer"
               >
                 <span className="leading-snug">{choice.label}</span>
-                <span className="shrink-0 rounded border border-[var(--border)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)] group-hover:text-[var(--ink)]">
+                <span className="shrink-0 font-mono text-[11px] text-[var(--ink-muted)] group-hover:text-[var(--accent)]">
                   {choice.toneTag}
                 </span>
               </button>

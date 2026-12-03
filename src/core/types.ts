@@ -7,7 +7,8 @@ export type VisualTheme = 'slop' | 'cleanup' | 'austere' | 'studio' | 'collapsed
 export type LayerStatus = 'pending' | 'ok' | 'slop' | 'sabotage' | 'chaos';
 export type ChoiceIntent = 'spec' | 'slop' | 'sabotage' | 'chaos';
 export type ProofsMode = 'hidden' | 'verified' | 'fake_hype' | 'broken_404';
-export type AudioCue = 'msg' | 'choice' | 'chaos' | 'ending' | 'mutate' | 'snap' | 'ripple';
+export type AudioCue =
+  'msg' | 'choice' | 'chaos' | 'ending' | 'mutate' | 'snap' | 'ripple' | 'morph';
 
 export interface StageCue {
   readonly themeOverride?: VisualTheme | 'normal';
@@ -19,6 +20,7 @@ export interface StageCue {
   readonly stampText?: string;
   readonly autoChaosImpulse?: number;
   readonly autoChaosMsgId?: string;
+  readonly bloatFps?: number;
 }
 
 export interface BuildLayerPill {
@@ -168,6 +170,11 @@ export interface UnifiedFourierData {
   readonly cx: number;
   readonly cy: number;
   readonly cz: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly maxFreq: number;
+  readonly rawA: Float32Array;
+  readonly rawB: Float32Array;
   readonly sampleCount: number;
   readonly sampleXs: Float32Array;
   readonly sampleYs: Float32Array;
@@ -193,7 +200,12 @@ export interface ProjectedPt {
 export interface FourierStateSnapshot {
   readonly phase: number;
   readonly drawProgress: number;
+  readonly morphProgress: number;
+  readonly isMorphing: boolean;
+  readonly displayHarmonics: number;
   readonly chaosEnergy: number;
+  readonly trauma: number;
+  readonly hitStopRemaining: number;
   readonly harmonics: number;
   readonly escapeRatio: number;
   readonly curve: UnifiedFourierData;
@@ -204,14 +216,21 @@ export interface FourierEngine {
   step(dtSec: number, params: OrbitParams): void;
   resetDraw(initialProgress?: number): void;
   injectChaos(strength: number): number;
-  pulseAt(x: number, y: number, strength: number): number;
+  pulseAt(x: number, y: number, strength: number, z?: number): number;
   getCurve(shape: string): UnifiedFourierData;
+  evalCurveBuffers(
+    activeH: number,
+    xsOut: Float32Array,
+    ysOut: Float32Array,
+    zsOut: Float32Array,
+  ): void;
   snapshot(): FourierStateSnapshot;
 }
 
 export interface AudioSynth {
   setEnabled(enabled: boolean): boolean;
   play(cue: AudioCue, intensity?: number, variant?: string): void;
+  playHarmonicScrub?(n: number, maxN: number): void;
   dispose(): void;
 }
 export interface VerifiedProof {

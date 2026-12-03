@@ -357,6 +357,10 @@ export const ACTS: readonly ActSpec[] = [
         sender: 'gemini',
         text: 'Ой, Claude пропал! Я уже подхватил фронт: поставил Three.js, Redux и Framer Motion — 19 МБ, зато всё засияет!',
         delayMs: 1750,
+        stageCue: {
+          bloatFps: 12,
+          stampText: '19.4 MB · 12 FPS · THREE.JS BLOAT',
+        },
       },
       {
         id: 'a2_o3',
@@ -387,6 +391,10 @@ export const ACTS: readonly ActSpec[] = [
             text: '[SYSTEM] Warning: chunk index.js is 4.82 MB · 14 peer dependency conflicts',
             delayMs: 1200,
             tone: 'error',
+            stageCue: {
+              bloatFps: 10,
+              stampText: 'CHUNK 4.82 MB · 10 FPS · 14 CONFLICTS',
+            },
           },
           {
             id: 'a2_c0_r2',
@@ -410,6 +418,10 @@ export const ACTS: readonly ActSpec[] = [
             sender: 'gpt',
             text: 'Вычитание выполнено. Пакеты удалены, собран чистый simReducer.ts и батчевый 2D Canvas. Вес бандла снижен на 94%.',
             delayMs: 1950,
+            stageCue: {
+              bloatFps: 0,
+              stampText: '',
+            },
           },
           {
             id: 'a2_c1_r1',
@@ -441,6 +453,10 @@ export const ACTS: readonly ActSpec[] = [
             text: '[SYSTEM] Support auto-reply: Appeal #48192 received. Estimated review: 14 business days.',
             delayMs: 1250,
             tone: 'ban',
+            stageCue: {
+              bloatFps: 0,
+              stampText: '',
+            },
           },
           {
             id: 'a2_c2_r1',

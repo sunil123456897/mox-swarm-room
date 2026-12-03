@@ -1,5 +1,5 @@
 import { normalizeLogoText } from '../core/glyphTargets';
-import type { BuildVisualState, StageCue } from '../core/types';
+import type { BuildVisualState, LayerStatus, StageCue } from '../core/types';
 
 export interface StageHeaderProps {
   build: BuildVisualState;
@@ -7,9 +7,17 @@ export interface StageHeaderProps {
   deepLinkActive: boolean;
   customWord: string;
   mobileExpanded: boolean;
+  introActive?: boolean;
 }
 
 const SLOP_KPIS = ['+300% ROI', 'AI-Powered 10x', 'Synergy 99.9%'] as const;
+const LAYER_BAR: Record<LayerStatus, string> = {
+  pending: 'bg-white/12',
+  ok: 'bg-[var(--accent)]',
+  slop: 'bg-fuchsia-400',
+  sabotage: 'bg-amber-400',
+  chaos: 'bg-rose-400',
+};
 
 export function StageHeader({
   build,
@@ -17,30 +25,54 @@ export function StageHeader({
   deepLinkActive,
   customWord,
   mobileExpanded,
+  introActive = false,
 }: StageHeaderProps) {
   const isSlop = build.theme === 'slop' && !deepLinkActive;
+  const showSubtitle =
+    !introActive &&
+    !deepLinkActive &&
+    (isSlop || build.theme === 'austere' || build.theme === 'collapsed');
 
   return (
-    <header className="relative z-10 flex shrink-0 items-start justify-between gap-2 border-b border-[var(--border)]/70 bg-[var(--bg)]/95 px-3 py-2 lg:border-b-0 lg:bg-transparent lg:px-5 lg:pt-4 lg:pb-1">
+    <header className="relative z-10 flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] bg-[var(--bg)]/90 px-3 py-2 lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-0 lg:border-b-0 lg:bg-transparent lg:px-6 lg:pt-5 lg:pb-0">
       <div className="min-w-0 max-w-lg">
-        <h2
-          className={
-            isSlop
-              ? 'slop-headline truncate font-display text-sm font-bold sm:text-xl lg:whitespace-normal lg:text-2xl'
-              : 'truncate font-display text-sm font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-xl lg:whitespace-normal lg:text-2xl'
-          }
-        >
-          {deepLinkActive ? `SWARM STUDIO · ${normalizeLogoText(customWord)}` : build.headline}
-        </h2>
-        <p
-          className={`mt-0.5 line-clamp-2 text-xs leading-snug text-[var(--ink-muted)] lg:text-sm ${
-            mobileExpanded ? 'block' : 'hidden lg:block'
-          }`}
-        >
-          {deepLinkActive
-            ? 'Прямой режим 3D-песочницы: тяни логотип для вращения, крути гармоники N и выгружай SVG/PNG'
-            : build.subtitle}
-        </p>
+        <div className="flex items-center gap-2.5">
+          <h2
+            className={
+              isSlop
+                ? 'slop-headline truncate font-display text-sm font-bold sm:text-lg lg:whitespace-normal lg:text-xl'
+                : 'truncate font-display text-sm font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-lg lg:whitespace-normal lg:text-xl'
+            }
+          >
+            {deepLinkActive ? `SWARM STUDIO · ${normalizeLogoText(customWord)}` : build.headline}
+          </h2>
+        </div>
+
+        {!deepLinkActive && !introActive && (
+          <div
+            aria-label="Прогресс слоёв сборки"
+            className="mt-1.5 flex max-w-[180px] items-center gap-1"
+          >
+            {build.layers.map((l) => (
+              <span
+                key={l.id}
+                title={`${l.label}: ${l.status}`}
+                className={`h-[2px] flex-1 rounded-full transition-colors duration-300 ${LAYER_BAR[l.status]}`}
+              />
+            ))}
+          </div>
+        )}
+
+        {showSubtitle && (
+          <p
+            className={`mt-1 line-clamp-2 text-xs leading-snug text-[var(--ink-muted)] lg:text-sm ${
+              mobileExpanded ? 'block' : 'hidden lg:block'
+            }`}
+          >
+            {build.subtitle}
+          </p>
+        )}
+
         {isSlop && (
           <div className="mt-2 hidden flex-wrap gap-1.5 lg:flex">
             {SLOP_KPIS.map((pill) => (
@@ -56,10 +88,11 @@ export function StageHeader({
       </div>
 
       {deepLinkActive ? (
-        <div className="shrink-0 inline-flex items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--accent-ink)]">
+        <div className="shrink-0 font-mono text-[11px] font-medium tracking-[0.08em] text-[var(--accent)]">
           STUDIO · SANDBOX
         </div>
-      ) : cue.stabilityOverride === 'hidden' ? null : cue.stabilityOverride === 'nan' ? (
+      ) : cue.stabilityOverride === 'hidden' || introActive ? null : cue.stabilityOverride ===
+        'nan' ? (
         <div className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-rose-500/60 bg-rose-950/60 px-2.5 py-1 font-mono text-xs font-medium text-rose-200 tabular-nums">
           <span>NaN%</span>
           <span className="text-rose-300/90">· ERR</span>
@@ -75,11 +108,13 @@ export function StageHeader({
           </span>
         </div>
       ) : (
-        <div className="shrink-0 inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)]/90 px-2.5 py-1 text-xs">
-          <span className="font-mono font-medium text-[var(--ink)] tabular-nums">
+        <div className="shrink-0 inline-flex items-baseline gap-2 text-xs">
+          <span className="font-mono text-sm font-semibold text-[var(--ink)] tabular-nums">
             {build.stabilityScore}%
           </span>
-          <span className="hidden text-[var(--ink-muted)] sm:inline">{build.statusTag}</span>
+          <span className="hidden font-mono text-[11px] text-[var(--ink-muted)] sm:inline">
+            {build.statusTag}
+          </span>
         </div>
       )}
     </header>

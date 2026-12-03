@@ -159,29 +159,36 @@ const BOLD_MOX_GLYPHS: Readonly<
   },
 };
 
-// Sleek 3D sports coupe side silhouette (normalized unit box, facing +X, -Y is up)
+// Shared GT3 half-width in normalized scene units (kept in sync with OrbitCanvas optical layer)
+export const CAR_HALF_BODY_Z = 0.23;
+
+// Sleek Porsche 911 GT3 supercar side silhouette (normalized unit box, facing +X, -Y is up)
 const CAR_SIDE_PROFILE: readonly Pt[] = [
-  [-0.98, 0.14],
-  [-1.02, -0.05],
-  [-0.9, -0.1],
-  [-0.78, -0.13],
-  [-0.36, -0.34],
-  [0.06, -0.34],
-  [0.42, -0.12],
-  [0.88, -0.05],
-  [1.02, 0.06],
-  [0.96, 0.17],
-  [0.8, 0.17],
-  [0.76, 0.05],
-  [0.62, 0.01],
-  [0.48, 0.05],
-  [0.44, 0.17],
-  [-0.42, 0.17],
-  [-0.46, 0.04],
-  [-0.6, 0.0],
-  [-0.74, 0.04],
-  [-0.78, 0.17],
-  [-0.98, 0.14],
+  [-0.96, 0.14], // 0: rear diffuser bottom
+  [-1.0, -0.05], // 1: tail fascia
+  [-0.99, -0.17], // 2: integrated GT3 rear wing tip
+  [-0.84, -0.11], // 3: rear decklid
+  [-0.44, -0.32], // 4: fastback C-pillar apex
+  [-0.12, -0.32], // 5: roofline apex
+  [0.06, -0.29], // 6: windshield top header
+  [0.24, -0.2], // 7: windshield midpoint
+  [0.42, -0.11], // 8: windshield base / hood cowl
+  [0.64, -0.08], // 9: mid-hood curve
+  [0.86, -0.05], // 10: sloping Porsche nose
+  [1.01, 0.02], // 11: headlight nose tip
+  [1.03, 0.07], // 12: front aero splitter
+  [0.95, 0.16], // 13: front undertray
+  [0.78, 0.16], // 14: front wheel arch front
+  [0.74, 0.04], // 15: front wheel arch upper-front
+  [0.62, 0.0], // 16: front wheel arch crown
+  [0.5, 0.04], // 17: front wheel arch upper-rear
+  [0.46, 0.16], // 18: front wheel arch rear
+  [-0.42, 0.16], // 19: side skirt sill
+  [-0.46, 0.03], // 20: rear wheel arch front
+  [-0.6, -0.01], // 21: rear wheel arch crown
+  [-0.74, 0.03], // 22: rear wheel arch rear
+  [-0.78, 0.16], // 23: rear wheel arch bottom
+  [-0.96, 0.14], // 24: close loop
 ];
 
 export interface GlyphPolyline {
@@ -427,6 +434,33 @@ function resampleSegments3D(segs: readonly Seg3D[], sampleCount: number): Shape3
     return { xs, ys, zs, penUp, count };
   }
 
+  // Precompute C1 Cubic Hermite tangents for penUp bridges so velocity matches adjacent solid strokes
+  const m0x = new Float32Array(segs.length);
+  const m0y = new Float32Array(segs.length);
+  const m0z = new Float32Array(segs.length);
+  const m1x = new Float32Array(segs.length);
+  const m1y = new Float32Array(segs.length);
+  const m1z = new Float32Array(segs.length);
+
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i]!;
+    if (!seg.penUp) continue;
+    const prev = segs[(i - 1 + segs.length) % segs.length]!;
+    const next = segs[(i + 1) % segs.length]!;
+    if (!prev.penUp && prev.weightLen > 1e-6) {
+      const k0 = Math.min(0.26, seg.weightLen / prev.weightLen);
+      m0x[i] = (prev.x1 - prev.x0) * k0;
+      m0y[i] = (prev.y1 - prev.y0) * k0;
+      m0z[i] = (prev.z1 - prev.z0) * k0;
+    }
+    if (!next.penUp && next.weightLen > 1e-6) {
+      const k1 = Math.min(0.26, seg.weightLen / next.weightLen);
+      m1x[i] = (next.x1 - next.x0) * k1;
+      m1y[i] = (next.y1 - next.y0) * k1;
+      m1z[i] = (next.z1 - next.z0) * k1;
+    }
+  }
+
   let segIdx = 0;
   let acc = 0;
   for (let i = 0; i < count; i += 1) {
@@ -436,24 +470,33 @@ function resampleSegments3D(segs: readonly Seg3D[], sampleCount: number): Shape3
       segIdx += 1;
     }
     const seg = segs[segIdx]!;
-    const rawT =
-      seg.weightLen > 1e-6 ? Math.max(0, Math.min(1, (target - acc) / seg.weightLen)) : 0;
-    // C1 smoothstep on penUp bridges eliminates derivative jumps & Gibbs corner overshoot
-    const t = seg.penUp ? rawT * rawT * (3 - 2 * rawT) : rawT;
-    xs[i] = seg.x0 + (seg.x1 - seg.x0) * t;
-    ys[i] = seg.y0 + (seg.y1 - seg.y0) * t;
-    zs[i] = seg.z0 + (seg.z1 - seg.z0) * t;
-    // Keep bridge endpoints (<=4% / >=96% where smoothstep is within 0.5% of vertex) visible for seamless closed corners
-    penUp[i] = seg.penUp && rawT > 0.04 && rawT < 0.96 ? 1 : 0;
+    const u = seg.weightLen > 1e-6 ? Math.max(0, Math.min(1, (target - acc) / seg.weightLen)) : 0;
+    if (seg.penUp) {
+      const u2 = u * u;
+      const u3 = u2 * u;
+      const h00 = 2 * u3 - 3 * u2 + 1;
+      const h10 = u3 - 2 * u2 + u;
+      const h01 = -2 * u3 + 3 * u2;
+      const h11 = u3 - u2;
+      xs[i] = h00 * seg.x0 + h10 * m0x[segIdx]! + h01 * seg.x1 + h11 * m1x[segIdx]!;
+      ys[i] = h00 * seg.y0 + h10 * m0y[segIdx]! + h01 * seg.y1 + h11 * m1y[segIdx]!;
+      zs[i] = h00 * seg.z0 + h10 * m0z[segIdx]! + h01 * seg.z1 + h11 * m1z[segIdx]!;
+      penUp[i] = 1;
+    } else {
+      xs[i] = seg.x0 + (seg.x1 - seg.x0) * u;
+      ys[i] = seg.y0 + (seg.y1 - seg.y0) * u;
+      zs[i] = seg.z0 + (seg.z1 - seg.z0) * u;
+      penUp[i] = 0;
+    }
   }
   return { xs, ys, zs, penUp, count };
 }
 
 function buildCar3DPath(safeAspect: number, sampleCount: number): Shape3DPath {
-  const sc = Math.min(safeAspect * 0.72, 0.98);
-  const halfBodyZ = 0.28 * sc;
-  const halfRoofZ = 0.19 * sc;
-  const wheelZ = 0.3 * sc;
+  const sc = Math.min(safeAspect * 0.74, 1.0);
+  const halfBodyZ = CAR_HALF_BODY_Z * sc;
+  const halfRoofZ = 0.15 * sc;
+  const wheelZ = 0.24 * sc;
 
   const segs: Seg3D[] = [];
   let cursor: Pt3 | null = null;
@@ -478,27 +521,28 @@ function buildCar3DPath(safeAspect: number, sampleCount: number): Shape3DPath {
   const lineTo = (p: Pt3, weightScale = 1) => moveTo(p, false, weightScale);
 
   const sidePt = (pt: Pt, sideSign: 1 | -1): Pt3 => {
-    const roofT = pt[1] < -0.14 ? Math.min(1, (-pt[1] - 0.14) / 0.2) : 0;
-    const z = (halfBodyZ + (halfRoofZ - halfBodyZ) * roofT) * sideSign;
+    const roofT = pt[1] < -0.12 ? Math.min(1, (-pt[1] - 0.12) / 0.2) : 0;
+    const noseTaper = 1 - 0.45 * Math.max(0, pt[0] - 0.7);
+    const z = (halfBodyZ + (halfRoofZ - halfBodyZ) * roofT) * noseTaper * sideSign;
     return [pt[0] * sc, pt[1] * sc, z];
   };
 
-  // 1. Left body outer profile
-  const firstLeft = sidePt(CAR_SIDE_PROFILE[0]!, 1);
+  // 1. Left body outer profile (sideSign = -1 is near camera in our -Z forward frame)
+  const firstLeft = sidePt(CAR_SIDE_PROFILE[0]!, -1);
   moveTo(firstLeft, true);
+  for (let i = 1; i < CAR_SIDE_PROFILE.length; i += 1) {
+    lineTo(sidePt(CAR_SIDE_PROFILE[i]!, -1));
+  }
+
+  // 2. Same-winding right (far) body profile (no 180-degree reversal)
+  moveTo(sidePt(CAR_SIDE_PROFILE[0]!, 1), true);
   for (let i = 1; i < CAR_SIDE_PROFILE.length; i += 1) {
     lineTo(sidePt(CAR_SIDE_PROFILE[i]!, 1));
   }
 
-  // 2. Clean rear cross-edge -> right body profile in reverse
-  lineTo(sidePt(CAR_SIDE_PROFILE[0]!, -1));
-  for (let i = CAR_SIDE_PROFILE.length - 2; i >= 0; i -= 1) {
-    lineTo(sidePt(CAR_SIDE_PROFILE[i]!, -1));
-  }
-
-  // 3. Three clean cabin cross-ribs (rear roof, front windshield top, hood cowl)
-  const ribIndices = [4, 5, 6];
-  let side: 1 | -1 = -1;
+  // 3. Four clean GT3 architectural cross-ribs: rear wing, C-pillar, windshield top, hood cowl
+  const ribIndices = [2, 4, 6, 8];
+  let side: 1 | -1 = 1;
   for (const idx of ribIndices) {
     const pt = CAR_SIDE_PROFILE[idx]!;
     moveTo(sidePt(pt, side), true);
@@ -506,20 +550,20 @@ function buildCar3DPath(safeAspect: number, sampleCount: number): Shape3DPath {
     lineTo(sidePt(pt, side));
   }
 
-  // 4. Four geometrically closed circular 3D wheels with elevated sample budget
+  // 4. Four staggered 24-step closed circular 3D wheels starting at bottom contact patch
   const addWheel3D = (wx: number, wy: number, r: number, z: number) => {
     const steps = 24;
     for (let i = 0; i <= steps; i += 1) {
-      const a = (i / steps) * Math.PI * 2;
+      const a = Math.PI * 0.5 + (i / steps) * Math.PI * 2;
       const p: Pt3 = [(wx + Math.cos(a) * r) * sc, (wy + Math.sin(a) * r) * sc, z];
       if (i === 0) moveTo(p, true);
       else lineTo(p, 1.5);
     }
   };
-  addWheel3D(0.62, 0.19, 0.145, wheelZ);
-  addWheel3D(0.62, 0.19, 0.145, -wheelZ);
-  addWheel3D(-0.6, 0.19, 0.155, -wheelZ);
-  addWheel3D(-0.6, 0.19, 0.155, wheelZ);
+  addWheel3D(0.62, 0.17, 0.15, -wheelZ);
+  addWheel3D(0.62, 0.17, 0.15, wheelZ);
+  addWheel3D(-0.6, 0.17, 0.16, wheelZ);
+  addWheel3D(-0.6, 0.17, 0.16, -wheelZ);
 
   moveTo(firstLeft, true);
   return resampleSegments3D(segs, sampleCount);
@@ -542,7 +586,7 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
       const a = (i / count) * Math.PI * 2;
       xs[i] = Math.cos(a) * r;
       ys[i] = Math.sin(a) * r * tiltCos;
-      zs[i] = Math.sin(a) * r * tiltSin;
+      zs[i] = -Math.sin(a) * r * tiltSin;
     }
     return { xs, ys, zs, penUp, count };
   }
@@ -550,7 +594,7 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
   if (key === 'CAR') return buildCar3DPath(safeAspect, count);
 
   const glyphs = getShapePolylines(key, safeAspect);
-  const baseDepth = key === 'MOX_BROKEN' ? 0.2 : 0.14;
+  const baseDepth = key === 'MOX_BROKEN' ? 0.2 : 0.155;
   const segs: Seg3D[] = [];
   let cursor: Pt3 | null = null;
   let firstPt: Pt3 | null = null;
@@ -567,7 +611,6 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
           x1: p[0],
           y1: p[1],
           z1: p[2],
-          // Smoothstep C1 bridge weight prevents Gibbs corner overshoot & stray spikes
           weightLen: penUp ? len * 0.44 : len,
           penUp,
         });
@@ -577,9 +620,10 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
   };
 
   for (const g of glyphs) {
+    // Fixed Z sign: negative zF is closer to camera (scale = focal / (focal + z2))
     const zShift = key === 'MOX_BROKEN' ? (g.glyphIndex - 1) * 0.12 : 0;
-    const zF = baseDepth + zShift;
-    const zB = -baseDepth + zShift;
+    const zF = -baseDepth + zShift;
+    const zB = baseDepth + zShift;
 
     for (const poly of g.polylines) {
       if (poly.length < 2) continue;
@@ -587,18 +631,27 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
       const end = poly[poly.length - 1]!;
       const isClosed = Math.hypot(start[0] - end[0], start[1] - end[1]) < 1e-3;
 
-      // Single clean continuous 3D prism loop per polyline (zero isolated whisker spikes)
+      // 1. Complete front face
       pushPt([start[0], start[1], zF], true);
       for (let i = 1; i < poly.length; i += 1) {
         const p = poly[i]!;
         pushPt([p[0], p[1], zF], false);
       }
-      pushPt([end[0], end[1], zB], false);
-      for (let i = poly.length - 2; i >= 0; i -= 1) {
-        const p = poly[i]!;
-        pushPt([p[0], p[1], zB], false);
-      }
-      if (!isClosed) {
+
+      if (isClosed) {
+        // 2. Closed loops: clean penUp hop -> parallel back face in the SAME winding direction
+        pushPt([start[0], start[1], zB], true);
+        for (let i = 1; i < poly.length; i += 1) {
+          const p = poly[i]!;
+          pushPt([p[0], p[1], zB], false);
+        }
+      } else {
+        // 2. Open strokes: ribbon loop (end Z-strut -> back reverse -> start Z-strut)
+        pushPt([end[0], end[1], zB], false);
+        for (let i = poly.length - 2; i >= 0; i -= 1) {
+          const p = poly[i]!;
+          pushPt([p[0], p[1], zB], false);
+        }
         pushPt([start[0], start[1], zF], false);
       }
     }

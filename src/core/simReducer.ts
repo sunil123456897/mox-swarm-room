@@ -140,7 +140,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   cleanup: {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 60,
+    harmonics: 96,
     gravity: 1.05,
     swirl: 0.45,
     damping: 0.95,
@@ -190,7 +190,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 28,
+    harmonics: 56,
     gravity: 0.95,
     swirl: 0.45,
     damping: 0.952,
@@ -202,7 +202,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 60,
+    harmonics: 96,
     gravity: 1.18,
     swirl: 0.42,
     damping: 0.945,
@@ -214,7 +214,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 96,
+    harmonics: 128,
     gravity: 1.32,
     swirl: 0.4,
     damping: 0.938,
@@ -482,6 +482,7 @@ function foldActiveCue(messages: readonly ChatMessage[]): StageCue {
     if (c.stabilityOverride !== undefined)
       out.stabilityOverride = c.stabilityOverride === 'normal' ? undefined : c.stabilityOverride;
     if (c.stampText !== undefined) out.stampText = c.stampText || undefined;
+    if (c.bloatFps !== undefined) out.bloatFps = c.bloatFps > 0 ? c.bloatFps : undefined;
     if (c.autoChaosImpulse !== undefined) {
       out.autoChaosImpulse = c.autoChaosImpulse;
       out.autoChaosMsgId = msg.id;

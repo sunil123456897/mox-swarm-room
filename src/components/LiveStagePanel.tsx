@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MAX_FOURIER_HARMONICS } from '../core/fourierEngine';
 import { normalizeLogoText } from '../core/glyphTargets';
-import type { BuildVisualState, LayerStatus, OrbitParams, StageCue } from '../core/types';
+import type { BuildVisualState, OrbitParams, StageCue } from '../core/types';
 import { OrbitCanvas, type OrbitCanvasHandle } from './OrbitCanvas';
 import { StageHeader } from './StageHeader';
 import { resolveSandboxOrbit, StageSandboxBar } from './StageSandboxBar';
@@ -15,37 +16,19 @@ export interface LiveStagePanelProps {
   deepLinkActive?: boolean;
   initialWord?: string;
   initialHarmonics?: number;
+  introProgress?: number | null;
+  onSkipIntro?: () => void;
   onExitDeepLink?: () => void;
   onSandboxSync?: (word: string, harmonics: number) => void;
   onSandboxWord?: (word: string) => void;
   onChaosSpam?: (count: number) => void;
-  onAudioCue?: (cue: 'snap' | 'ripple') => void;
+  onAudioCue?: (cue: 'snap' | 'ripple' | 'morph') => void;
+  onHarmonicScrub?: (n: number, maxN: number) => void;
   onOpenProofs?: () => void;
 }
 
 const EMPTY_CUE: StageCue = {};
 const FAKE_HYPE_CHIPS = ['10x AI-НИНДЗЯ', '+420% ROI', 'Сингулярность 2.0'] as const;
-const LAYER_DOT: Record<LayerStatus, string> = {
-  pending: 'bg-slate-500/50',
-  ok: 'bg-emerald-400',
-  slop: 'bg-fuchsia-400',
-  sabotage: 'bg-amber-400',
-  chaos: 'bg-rose-400',
-};
-const NOTE_IDLE: Record<LayerStatus, string> = {
-  pending: 'border-[var(--border)] bg-[var(--surface)]/90',
-  ok: 'border-[var(--border)] bg-[var(--surface)]/90',
-  slop: 'border-fuchsia-400/40 bg-[var(--surface)]/90',
-  sabotage: 'border-amber-400/45 bg-[var(--surface)]/90',
-  chaos: 'border-rose-400/45 bg-[var(--surface)]/90',
-};
-const NOTE_FLASH: Record<LayerStatus, string> = {
-  pending: 'border-[var(--accent)] bg-[var(--surface-2)] ring-1 ring-[var(--accent-border)]',
-  ok: 'border-[var(--accent)] bg-[var(--surface-2)] ring-1 ring-[var(--accent-border)]',
-  slop: 'border-fuchsia-400 bg-[var(--surface-2)] ring-1 ring-fuchsia-400/40',
-  sabotage: 'border-amber-400 bg-[var(--surface-2)] ring-1 ring-amber-400/40',
-  chaos: 'border-rose-400 bg-[var(--surface-2)] ring-1 ring-rose-400/40',
-};
 
 const Svg = ({ d, size = 14 }: { d: string; size?: number }) => (
   <svg
@@ -91,11 +74,14 @@ export function LiveStagePanel({
   deepLinkActive = false,
   initialWord = 'MOX',
   initialHarmonics = 144,
+  introProgress = null,
+  onSkipIntro,
   onExitDeepLink,
   onSandboxSync,
   onSandboxWord,
   onChaosSpam,
   onAudioCue,
+  onHarmonicScrub,
   onOpenProofs,
 }: LiveStagePanelProps) {
   const canvasRef = useRef<OrbitCanvasHandle | null>(null);
@@ -103,21 +89,26 @@ export function LiveStagePanel({
   const chaosClicksRef = useRef<number[]>([]);
   const lastAutoBurstIdRef = useRef<string | null>(null);
   const timersRef = useRef<number[]>([]);
-  const prevNoteRef = useRef(build.patchNote);
   const wordTimerRef = useRef<number | null>(null);
+  const dftDebounceRef = useRef<number | null>(null);
 
   const [isPaused, setIsPaused] = useState(false);
   const [localExpanded, setLocalExpanded] = useState(false);
   const [harmonics, setHarmonics] = useState<number>(initialHarmonics);
-  const [sandbox, setSandbox] = useState<{ active: boolean; word: string; key: number }>(() => ({
+  const [sandbox, setSandbox] = useState<{
+    active: boolean;
+    word: string;
+    committedWord: string;
+    key: number;
+  }>(() => ({
     active: deepLinkActive,
     word: deepLinkActive ? initialWord : 'MOX',
+    committedWord: deepLinkActive ? initialWord : 'MOX',
     key: resetKey,
   }));
   const [chaosPulse, setChaosPulse] = useState(false);
   const [spamWarn, setSpamWarn] = useState(false);
   const [wiggleX, setWiggleX] = useState<0 | 3 | -3>(0);
-  const [noteFlash, setNoteFlash] = useState(false);
 
   const cue = deepLinkActive ? EMPTY_CUE : build.activeCue;
   const mobileExpanded = controlledExpanded ?? localExpanded;
@@ -126,9 +117,10 @@ export function LiveStagePanel({
   const sandboxLive =
     sandboxUnlocked && (deepLinkActive || (sandbox.active && sandbox.key === resetKey));
   const customWord = sandboxLive ? sandbox.word : 'MOX';
+  const committedWord = sandboxLive ? sandbox.committedWord : 'MOX';
   const effectiveOrbit = useMemo<OrbitParams>(
-    () => (sandboxLive ? resolveSandboxOrbit(customWord, harmonics) : build.orbit),
-    [sandboxLive, customWord, harmonics, build.orbit],
+    () => (sandboxLive ? resolveSandboxOrbit(committedWord, harmonics) : build.orbit),
+    [sandboxLive, committedWord, harmonics, build.orbit],
   );
 
   const schedule = useCallback((fn: () => void, ms: number) => {
@@ -143,6 +135,7 @@ export function LiveStagePanel({
     () => () => {
       for (const id of timersRef.current) window.clearTimeout(id);
       if (wordTimerRef.current !== null) window.clearTimeout(wordTimerRef.current);
+      if (dftDebounceRef.current !== null) window.clearTimeout(dftDebounceRef.current);
     },
     [],
   );
@@ -153,6 +146,10 @@ export function LiveStagePanel({
     if (wordTimerRef.current !== null) {
       window.clearTimeout(wordTimerRef.current);
       wordTimerRef.current = null;
+    }
+    if (dftDebounceRef.current !== null) {
+      window.clearTimeout(dftDebounceRef.current);
+      dftDebounceRef.current = null;
     }
   }, [resetKey]);
 
@@ -166,17 +163,6 @@ export function LiveStagePanel({
     lastAutoBurstIdRef.current = cue.autoChaosMsgId;
     canvasRef.current?.injectChaos(cue.autoChaosImpulse);
   }, [cue.autoChaosMsgId, cue.autoChaosImpulse]);
-
-  useEffect(() => {
-    if (prevNoteRef.current === build.patchNote) return;
-    prevNoteRef.current = build.patchNote;
-    const onId = window.setTimeout(() => setNoteFlash(true), 0);
-    const offId = window.setTimeout(() => setNoteFlash(false), 600);
-    return () => {
-      window.clearTimeout(onId);
-      window.clearTimeout(offId);
-    };
-  }, [build.patchNote]);
 
   const chaosDisabled = Boolean(cue.chaosBtnDisabled);
   const chaosLabel = spamWarn ? 'Хватит бить логотип' : cue.chaosBtnLabel || 'Удар хаоса';
@@ -206,9 +192,18 @@ export function LiveStagePanel({
   }, [chaosDisabled, onChaos, onChaosSpam, schedule]);
 
   const handleWordChange = (raw: string) => {
-    setSandbox({ active: true, word: raw, key: resetKey });
+    setSandbox((prev) => ({
+      active: true,
+      word: raw,
+      committedWord: prev.key === resetKey || deepLinkActive ? prev.committedWord : 'MOX',
+      key: resetKey,
+    }));
     const norm = normalizeLogoText(raw);
-    onSandboxSync?.(norm, harmonics);
+    if (dftDebounceRef.current !== null) window.clearTimeout(dftDebounceRef.current);
+    dftDebounceRef.current = window.setTimeout(() => {
+      setSandbox((prev) => ({ ...prev, committedWord: norm }));
+      onSandboxSync?.(norm, harmonics);
+    }, 90);
     if (wordTimerRef.current !== null) window.clearTimeout(wordTimerRef.current);
     wordTimerRef.current = window.setTimeout(() => {
       onSandboxWord?.(norm);
@@ -217,12 +212,15 @@ export function LiveStagePanel({
   };
 
   const handleResetWord = () => {
-    setSandbox({ active: true, word: 'MOX', key: resetKey });
+    setSandbox({ active: true, word: 'MOX', committedWord: 'MOX', key: resetKey });
     onSandboxSync?.('MOX', harmonics);
-    canvasRef.current?.replayDraw();
     if (wordTimerRef.current !== null) {
       window.clearTimeout(wordTimerRef.current);
       wordTimerRef.current = null;
+    }
+    if (dftDebounceRef.current !== null) {
+      window.clearTimeout(dftDebounceRef.current);
+      dftDebounceRef.current = null;
     }
     onAudioCue?.('snap');
   };
@@ -232,9 +230,11 @@ export function LiveStagePanel({
     setSandbox((prev) => ({
       active: true,
       word: prev.key === resetKey || deepLinkActive ? prev.word : 'MOX',
+      committedWord: prev.key === resetKey || deepLinkActive ? prev.committedWord : 'MOX',
       key: resetKey,
     }));
-    canvasRef.current?.replayDraw();
+    // Live real-time Fourier refinement without wiping the canvas!
+    onHarmonicScrub?.(next, MAX_FOURIER_HARMONICS);
     if (sandboxUnlocked) onSandboxSync?.(normalizeLogoText(customWord), next);
   };
 
@@ -254,17 +254,15 @@ export function LiveStagePanel({
   };
 
   const isSlop = build.theme === 'slop' && !deepLinkActive;
-  const latestStatus: LayerStatus =
-    build.actProgress > 0 ? (build.layers[build.actProgress - 1]?.status ?? 'pending') : 'pending';
-  const noteTone = noteFlash ? NOTE_FLASH[latestStatus] : NOTE_IDLE[latestStatus];
+  const introActive = introProgress !== null;
   const btn =
-    'inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)]/92 px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-2)] cursor-pointer';
+    'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-white/[0.09] cursor-pointer';
   const chaosStyle = chaosDisabled
-    ? 'line-through opacity-50 cursor-not-allowed hover:bg-[var(--surface)]/92'
+    ? 'line-through opacity-50 cursor-not-allowed hover:bg-white/[0.04]'
     : spamWarn
-      ? 'border-rose-400/75 bg-rose-950/45 text-rose-100'
+      ? 'border-rose-400/75 bg-rose-950/55 text-rose-100'
       : chaosHijacked
-        ? 'border-amber-300/65 bg-amber-950/35 text-amber-100 hover:bg-amber-950/55'
+        ? 'border-amber-300/65 bg-amber-950/45 text-amber-100 hover:bg-amber-950/65'
         : chaosPulse
           ? 'border-amber-400/70 bg-amber-500/20'
           : '';
@@ -273,12 +271,12 @@ export function LiveStagePanel({
     <section
       data-build-theme={deepLinkActive ? 'studio' : build.theme}
       aria-label="Сцена симуляции билда"
-      className={`relative flex shrink-0 flex-col overflow-hidden lg:h-full lg:flex-1 lg:min-h-0 ${
+      className={`relative flex shrink-0 flex-col overflow-hidden lg:block lg:h-full lg:flex-1 lg:min-h-0 ${
         isSlop
           ? 'slop-frame'
           : build.theme === 'collapsed' && !deepLinkActive
             ? 'bg-[radial-gradient(circle_at_50%_45%,rgba(190,24,93,0.14),var(--bg)_68%)]'
-            : 'bg-[radial-gradient(circle_at_50%_45%,rgba(128,227,215,0.07),var(--bg)_68%)]'
+            : 'bg-[var(--bg)]'
       } ${mobileExpanded ? 'h-full flex-1' : ''}`}
     >
       <StageHeader
@@ -287,10 +285,11 @@ export function LiveStagePanel({
         deepLinkActive={deepLinkActive}
         customWord={customWord}
         mobileExpanded={mobileExpanded}
+        introActive={introActive}
       />
 
       <div
-        className={`relative overflow-hidden lg:flex-1 lg:min-h-0 ${mobileExpanded ? 'flex-1 min-h-[220px]' : 'h-[248px] shrink-0'}`}
+        className={`relative overflow-hidden lg:absolute lg:inset-0 lg:h-auto ${mobileExpanded ? 'flex-1 min-h-[220px]' : 'h-[264px] shrink-0'}`}
       >
         <OrbitCanvas
           ref={canvasRef}
@@ -298,13 +297,16 @@ export function LiveStagePanel({
           isActive={isActive}
           isPaused={isPaused}
           harmonicsOverride={sandboxLive ? harmonics : null}
+          bloatFps={deepLinkActive ? 0 : (cue.bloatFps ?? 0)}
+          introProgress={introProgress}
           onRipple={() => onAudioCue?.('ripple')}
+          onMorph={() => onAudioCue?.('morph')}
         />
         <button
           type="button"
           onClick={toggleExpand}
           aria-label={mobileExpanded ? 'Свернуть сцену' : 'Развернуть сцену'}
-          className={`${btn} absolute top-2.5 right-2.5 z-10 h-8 w-8 px-0 lg:hidden`}
+          className="absolute top-2.5 right-2.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-[var(--bg)]/75 text-[var(--ink)] backdrop-blur-md transition-colors hover:bg-white/[0.1] cursor-pointer lg:hidden"
         >
           <Svg
             d={
@@ -314,119 +316,98 @@ export function LiveStagePanel({
             }
           />
         </button>
-        {cue.stampText && !deepLinkActive && (
-          <div className="pointer-events-none absolute top-2 left-2 z-10 max-w-[78%] truncate rotate-[-3deg] rounded border border-amber-400/55 bg-[var(--bg)]/80 px-2 py-0.5 font-mono text-[10px] font-medium tracking-wide text-amber-200 backdrop-blur-[1px] lg:top-3 lg:right-5 lg:left-auto lg:text-[11px]">
+
+        {cue.stampText && !deepLinkActive && !introActive && (
+          <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 max-w-[78%] truncate rotate-[-2deg] rounded border border-amber-400/55 bg-[var(--bg)]/85 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-amber-200 backdrop-blur-sm lg:top-16 lg:right-6 lg:left-auto lg:text-[11px]">
             {cue.stampText}
           </div>
         )}
-      </div>
 
-      <div className="relative z-10 flex shrink-0 flex-col gap-1.5 border-t border-[var(--border)] bg-[var(--surface)]/95 px-3 py-2 lg:gap-2 lg:px-5 lg:py-2.5">
-        {!deepLinkActive && (
-          <div className="flex min-w-0 items-center gap-2 lg:flex-wrap lg:gap-x-3 lg:gap-y-1">
-            <div
-              aria-label="Слои сборки"
-              className="shrink-0 inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--bg)]/90 px-2 py-1 text-[11px]"
-            >
-              <div className="flex items-center gap-1.5 lg:hidden">
-                {build.layers.map((l) => (
-                  <span
-                    key={l.id}
-                    title={`${l.label}: ${l.status}`}
-                    className={`inline-block h-2 w-2 rounded-full ${LAYER_DOT[l.status]}`}
-                  />
-                ))}
-                <span className="ml-0.5 font-mono text-[var(--ink)] tabular-nums">
-                  {build.actProgress}/5
-                </span>
-              </div>
-              <div className="hidden items-center gap-2.5 lg:flex">
-                {build.layers.map((l) => (
-                  <span
-                    key={l.id}
-                    className={`inline-flex items-center gap-1.5 ${l.status === 'pending' ? 'text-[var(--ink-muted)]' : 'text-[var(--ink)]'}`}
-                  >
-                    <span
-                      className={`inline-block h-2 w-2 rounded-full ${LAYER_DOT[l.status]}`}
-                      aria-hidden="true"
-                    />
-                    <span>{l.label}</span>
-                  </span>
-                ))}
-              </div>
+        {introActive && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-8 z-20 flex flex-col items-center gap-2 text-center">
+            <div className="font-mono text-xs tracking-[0.18em] text-[var(--accent)] tabular-nums uppercase">
+              3D FOURIER ASTROLABE · N={Math.round(1 + 143 * Math.pow(introProgress, 2.2))}
             </div>
-            <div
-              className={`min-w-0 flex-1 truncate rounded-md border px-2 py-1 text-[11px] text-[var(--ink)] transition-all duration-300 lg:flex-none lg:px-2.5 lg:text-xs ${noteTone}`}
-            >
-              {build.patchNote}
-            </div>
-          </div>
-        )}
-
-        {!deepLinkActive && build.proofsMode === 'fake_hype' && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {FAKE_HYPE_CHIPS.map((c) => (
-              <span
-                key={c}
-                className="rounded-full border border-fuchsia-400/70 bg-fuchsia-950/65 px-2.5 py-0.5 font-mono text-[11px] font-medium text-fuchsia-200"
+            {onSkipIntro && (
+              <button
+                type="button"
+                onClick={onSkipIntro}
+                className="pointer-events-auto rounded-full border border-[var(--accent-border)] bg-[var(--bg)]/85 px-4 py-1.5 text-xs font-medium text-[var(--ink)] shadow-[0_6px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)] cursor-pointer"
               >
-                {c}
-              </span>
-            ))}
+                Открыть переговорку роя
+              </button>
+            )}
           </div>
         )}
-        {!deepLinkActive && build.proofsMode === 'broken_404' && (
-          <div className="inline-flex max-w-full items-center gap-2 rounded-md border border-rose-500/50 bg-rose-950/50 px-2.5 py-1 font-mono text-[11px] text-rose-200 lg:text-xs">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" aria-hidden="true" />
-            <span className="truncate">404 · RANT.MD · 0 файлов закоммичено</span>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            disabled={chaosDisabled}
-            title={chaosDisabled ? 'Отключено политикой бережности' : undefined}
-            onClick={handleChaosClick}
-            style={wiggleX ? { transform: `translateX(${wiggleX}px)` } : undefined}
-            className={`${btn} min-h-[34px] transition-transform ${chaosStyle}`}
-          >
-            <Svg d="M9.5 1.75 3.5 9h4.25L6.5 14.25 12.5 7H8.25L9.5 1.75Z" />
-            <span>{chaosLabel}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsPaused((p) => !p)}
-            className={`${btn} min-h-[34px]`}
-          >
-            <Svg
-              d={isPaused ? 'M4.75 3.25 12.5 8l-7.75 4.75V3.25Z' : 'M5.5 3.25v9.5M10.5 3.25v9.5'}
-            />
-            <span>{isPaused ? 'Старт' : 'Пауза'}</span>
-          </button>
-          {build.proofsMode === 'verified' && !deepLinkActive && onOpenProofs && (
-            <button
-              type="button"
-              onClick={onOpenProofs}
-              className="inline-flex min-h-[34px] items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
-            >
-              4 пруфа ↗
-            </button>
-          )}
-          {deepLinkActive && onExitDeepLink && (
-            <button
-              type="button"
-              onClick={onExitDeepLink}
-              className="inline-flex min-h-[34px] items-center rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
-            >
-              Пройти историю роя
-            </button>
-          )}
-          {sandboxUnlocked && <StageSandboxBar {...sandboxProps} className="hidden lg:flex" />}
-        </div>
-
-        {sandboxUnlocked && <StageSandboxBar {...sandboxProps} className="flex lg:hidden" />}
       </div>
+
+      {!introActive && (
+        <div className="relative z-10 flex shrink-0 flex-col gap-1.5 border-t border-white/[0.06] bg-[var(--bg)]/95 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pointer-events-none lg:absolute lg:inset-x-0 lg:bottom-0 lg:items-center lg:border-t-0 lg:bg-transparent lg:px-5 lg:pb-4">
+          {!deepLinkActive && build.proofsMode === 'fake_hype' && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
+              {FAKE_HYPE_CHIPS.map((c) => (
+                <span
+                  key={c}
+                  className="rounded-full border border-fuchsia-400/70 bg-fuchsia-950/65 px-2.5 py-0.5 font-mono text-[11px] font-medium text-fuchsia-200"
+                >
+                  {c}
+                </span>
+              ))}
+            </div>
+          )}
+          {!deepLinkActive && build.proofsMode === 'broken_404' && (
+            <div className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-lg border border-rose-500/50 bg-rose-950/60 px-2.5 py-1 font-mono text-[11px] text-rose-200 lg:text-xs">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" aria-hidden="true" />
+              <span className="truncate">404 · RANT.MD · 0 файлов закоммичено</span>
+            </div>
+          )}
+
+          {/* Single unified floating glass dock on desktop; compact bar on mobile */}
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 lg:inline-flex lg:justify-center lg:rounded-xl lg:border lg:border-white/10 lg:bg-[var(--bg)]/72 lg:px-2.5 lg:py-1.5 lg:shadow-[0_10px_32px_rgba(0,0,0,0.45)] lg:backdrop-blur-md">
+            <button
+              type="button"
+              disabled={chaosDisabled}
+              title={chaosDisabled ? 'Отключено политикой бережности' : undefined}
+              onClick={handleChaosClick}
+              style={wiggleX ? { transform: `translateX(${wiggleX}px)` } : undefined}
+              className={`${btn} min-h-[34px] transition-transform ${chaosStyle}`}
+            >
+              <Svg d="M9.5 1.75 3.5 9h4.25L6.5 14.25 12.5 7H8.25L9.5 1.75Z" />
+              <span>{chaosLabel}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={isPaused ? 'Возобновить 3D-сцену' : 'Поставить 3D-сцену на паузу'}
+              title={isPaused ? 'Возобновить 3D-сцену' : 'Пауза 3D-сцены'}
+              onClick={() => setIsPaused((p) => !p)}
+              className={`${btn} min-h-[34px] w-[34px] px-0`}
+            >
+              <Svg
+                d={isPaused ? 'M4.75 3.25 12.5 8l-7.75 4.75V3.25Z' : 'M5.5 3.25v9.5M10.5 3.25v9.5'}
+              />
+            </button>
+            {build.proofsMode === 'verified' && !deepLinkActive && onOpenProofs && (
+              <button
+                type="button"
+                onClick={onOpenProofs}
+                className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
+              >
+                4 пруфа ↗
+              </button>
+            )}
+            {deepLinkActive && onExitDeepLink && (
+              <button
+                type="button"
+                onClick={onExitDeepLink}
+                className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
+              >
+                Пройти историю роя
+              </button>
+            )}
+            {sandboxUnlocked && <StageSandboxBar {...sandboxProps} />}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

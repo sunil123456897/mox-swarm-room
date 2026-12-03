@@ -70,9 +70,26 @@ function loadUnlockedEndings(): EndingId[] {
   }
 }
 
+const INTRO_DURATION_MS = 1900;
+
+function shouldPlayIntro(deepLinkActive: boolean): boolean {
+  if (deepLinkActive || typeof window === 'undefined') return false;
+  if (window.innerWidth < 1024) return false;
+  if (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export default function App() {
   const [deepLink] = useState<DeepLinkInit>(parseDeepLink);
   const [deepLinkActive, setDeepLinkActive] = useState(deepLink.active);
+  const [introProgress, setIntroProgress] = useState<number | null>(() =>
+    shouldPlayIntro(deepLink.active) ? 0 : null,
+  );
   const [state, rawDispatch] = useReducer(simReducer, undefined, () =>
     createInitialState(loadUnlockedEndings()),
   );
@@ -183,10 +200,37 @@ export default function App() {
     playRevealCue();
   }, [nextMsg, speed, playRevealCue]);
 
+  const introActive = introProgress !== null;
+
+  useEffect(() => {
+    if (!introActive) return;
+    let rafId = 0;
+    const startTs = performance.now();
+    const tick = (ts: number) => {
+      const p = Math.min(1, (ts - startTs) / INTRO_DURATION_MS);
+      if (p >= 1) {
+        setIntroProgress(null);
+        return;
+      }
+      setIntroProgress(p);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    const onSkipKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') setIntroProgress(null);
+    };
+    window.addEventListener('keydown', onSkipKey);
+    return () => {
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onSkipKey);
+    };
+  }, [introActive]);
+
   useEffect(() => {
     if (
       activeTab !== 'sim' ||
       deepLinkActive ||
+      introActive ||
       !projection.isRevealing ||
       chatPaused ||
       isCurrentStreaming
@@ -208,6 +252,7 @@ export default function App() {
     projection.isRevealing,
     activeTab,
     deepLinkActive,
+    introActive,
     chatPaused,
     isCurrentStreaming,
     pacing.holdMs,
@@ -325,7 +370,7 @@ export default function App() {
 
   return (
     <div className="h-dvh flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
-      <header className="shrink-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 sm:h-[52px] sm:flex-nowrap sm:py-0 lg:px-5">
+      <header className="shrink-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-white/[0.06] bg-[var(--bg)] px-3 py-2 sm:h-[48px] sm:flex-nowrap sm:py-0 lg:px-5">
         {activeTab === 'sim' ? (
           <h1 title={brandText} className={brandClass}>
             {brandText}
@@ -336,7 +381,7 @@ export default function App() {
           </span>
         )}
 
-        <div className="order-2 flex shrink-0 items-center gap-2 sm:order-3">
+        <div className="order-2 flex shrink-0 items-center gap-1.5 sm:order-3">
           <button
             type="button"
             title="Галерея концовок"
@@ -344,10 +389,10 @@ export default function App() {
             aria-haspopup="dialog"
             aria-expanded={galleryOpen}
             onClick={() => setGalleryOpen((v) => !v)}
-            className={`inline-flex h-8 items-center rounded-md border px-2 font-mono text-xs tabular-nums transition-colors cursor-pointer ${
+            className={`inline-flex h-8 items-center rounded-md px-2 font-mono text-xs tabular-nums transition-colors cursor-pointer ${
               galleryOpen
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                : 'text-[var(--ink-muted)] hover:bg-white/[0.06] hover:text-[var(--ink)]'
             }`}
           >
             {state.unlockedEndings.length}/4
@@ -357,7 +402,7 @@ export default function App() {
             aria-label="Звук"
             aria-pressed={soundOn}
             onClick={toggleSound}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors cursor-pointer ${soundOn ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'border-[var(--border)] bg-[var(--bg)] text-[var(--ink-muted)] hover:text-[var(--ink)]'}`}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer ${soundOn ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'text-[var(--ink-muted)] hover:bg-white/[0.06] hover:text-[var(--ink)]'}`}
           >
             <svg
               width="15"
@@ -384,7 +429,7 @@ export default function App() {
         <div
           role="tablist"
           aria-label="Разделы приложения"
-          className="order-3 grid w-full grid-cols-3 gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 sm:order-2 sm:flex sm:w-auto sm:items-center"
+          className="order-3 grid w-full grid-cols-3 gap-1 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-2"
         >
           {TABS.map((tab, idx) => {
             const selected = activeTab === tab.id;
@@ -400,9 +445,12 @@ export default function App() {
                 aria-selected={selected}
                 aria-controls={`panel-${tab.id}`}
                 tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  if (introActive) setIntroProgress(null);
+                  setActiveTab(tab.id);
+                }}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`whitespace-nowrap rounded px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:px-3 sm:py-1 ${selected ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'}`}
+                className={`whitespace-nowrap border-b-2 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:px-3 sm:py-2 ${selected ? 'border-[var(--accent)] text-[var(--ink)]' : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'}`}
               >
                 {tab.label}
               </button>
@@ -417,12 +465,14 @@ export default function App() {
         onClose={() => setGalleryOpen(false)}
         onJumpEnding={(endingId) => {
           if (deepLinkActive) clearDeepLinkUrl();
+          if (introActive) setIntroProgress(null);
           setGalleryOpen(false);
           setActiveTab('sim');
           dispatch({ type: 'JUMP_ENDING', endingId });
         }}
         onRewindToBranch={() => {
           if (deepLinkActive) clearDeepLinkUrl();
+          if (introActive) setIntroProgress(null);
           setGalleryOpen(false);
           setActiveTab('sim');
           dispatch({ type: 'REWIND', targetActIndex: 1 });
@@ -436,12 +486,14 @@ export default function App() {
         aria-labelledby="tab-sim"
         className={
           activeTab === 'sim'
-            ? 'flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(400px,42%)_1fr] lg:grid-rows-[minmax(0,1fr)] overflow-hidden'
+            ? introActive
+              ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
+              : 'flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(360px,33%)_1fr] xl:grid-cols-[410px_1fr] lg:grid-rows-[minmax(0,1fr)] overflow-hidden'
             : 'hidden'
         }
       >
         <div
-          className={`order-1 lg:order-2 lg:min-h-0 lg:flex lg:flex-col ${mobileExpanded ? 'flex-1 min-h-0 flex flex-col' : 'shrink-0'}`}
+          className={`order-1 lg:order-2 lg:min-h-0 lg:flex lg:flex-col ${mobileExpanded || introActive ? 'flex-1 min-h-0 flex flex-col' : 'shrink-0'}`}
         >
           <LiveStagePanel
             build={projection.build}
@@ -453,16 +505,21 @@ export default function App() {
             deepLinkActive={deepLinkActive}
             initialWord={deepLink.word}
             initialHarmonics={deepLink.harmonics}
+            introProgress={introProgress}
+            onSkipIntro={() => setIntroProgress(null)}
             onExitDeepLink={handleExitDeepLink}
             onSandboxSync={handleSandboxSync}
             onOpenProofs={handleOpenProofs}
             onSandboxWord={(word) => rawDispatch({ type: 'SANDBOX_WORD_REACT', word })}
             onChaosSpam={(count) => rawDispatch({ type: 'CHAOS_SPAM', count })}
-            onAudioCue={(cue) => audioRef.current?.play(cue, cue === 'snap' ? 0.5 : 0.6)}
+            onAudioCue={(cue) =>
+              audioRef.current?.play(cue, cue === 'snap' ? 0.5 : cue === 'morph' ? 0.65 : 0.6)
+            }
+            onHarmonicScrub={(n, maxN) => audioRef.current?.playHarmonicScrub?.(n, maxN)}
           />
         </div>
         <div
-          className={`order-2 lg:order-1 flex-1 min-h-0 flex-col border-t border-[var(--border)] lg:border-t-0 lg:border-r overflow-hidden ${mobileExpanded ? 'hidden lg:flex' : 'flex'}`}
+          className={`order-2 lg:order-1 flex-1 min-h-0 flex-col border-t border-white/[0.06] lg:border-t-0 lg:border-r lg:border-white/[0.07] overflow-hidden ${mobileExpanded || introActive ? 'hidden' : 'flex'}`}
         >
           <SwarmChatPanel
             projection={projection}
@@ -477,6 +534,7 @@ export default function App() {
             chatPaused={chatPaused}
             onToggleChatPause={() => setChatPaused((p) => !p)}
             onNextStep={handleNextStep}
+            deepLinkActive={deepLinkActive}
           />
         </div>
       </main>

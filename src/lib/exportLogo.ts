@@ -1,6 +1,6 @@
 import {
   computeShapeFourier3D,
-  evalFourierPoint3D,
+  evalFourierCurveBuffers3D,
   MAX_FOURIER_HARMONICS,
   project3D,
 } from '../core/fourierEngine';
@@ -17,7 +17,7 @@ export interface ExportPng3DOptions {
 const STUDIO_BG = '#0b0e14';
 const PNG_WIDTH = 1600;
 const PNG_HEIGHT = 900;
-const FLOOR_Y = 0.62;
+const TAU = Math.PI * 2;
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -96,6 +96,37 @@ export function exportLogoSvg(
   triggerDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), filename);
 }
 
+function compositeDualBloom(
+  ctx: CanvasRenderingContext2D,
+  drawGlowPass: (qCtx: CanvasRenderingContext2D, scale: number) => void,
+): void {
+  const bloomQ = document.createElement('canvas');
+  bloomQ.width = 400;
+  bloomQ.height = 225;
+  const qCtx = bloomQ.getContext('2d');
+  const bloomE = document.createElement('canvas');
+  bloomE.width = 200;
+  bloomE.height = 112;
+  const eCtx = bloomE.getContext('2d');
+  if (!qCtx || !eCtx) return;
+
+  qCtx.lineCap = 'round';
+  qCtx.lineJoin = 'round';
+  drawGlowPass(qCtx, 0.25);
+
+  eCtx.imageSmoothingEnabled = true;
+  eCtx.drawImage(bloomQ, 0, 0, bloomE.width, bloomE.height);
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.44;
+  ctx.drawImage(bloomQ, 0, 0, PNG_WIDTH, PNG_HEIGHT);
+  ctx.globalAlpha = 0.24;
+  ctx.drawImage(bloomE, 0, 0, PNG_WIDTH, PNG_HEIGHT);
+  ctx.restore();
+}
+
 export function exportLogoPng(
   shape: string,
   palette: readonly [string, string, string],
@@ -110,99 +141,211 @@ export function exportLogoPng(
   if (!ctx) return;
 
   const cx = PNG_WIDTH * 0.5;
-  const cy = PNG_HEIGHT * 0.42;
-  const sc = PNG_HEIGHT * 0.41;
+  const cy = PNG_HEIGHT * 0.43;
+  const sc = PNG_HEIGHT * 0.42;
   const cam: Camera3D = {
-    yaw: options.yaw ?? -0.36,
-    pitch: options.pitch ?? 0.24,
+    yaw: options.yaw ?? -0.34,
+    pitch: options.pitch ?? 0.2,
     focal: 3.6,
-    zoom: options.zoom ?? 1.0,
+    zoom: options.zoom ?? 1.02,
   };
 
-  if (!transparent) {
+  const key = shape.trim().toUpperCase();
+  const requestedH = Math.max(
+    1,
+    Math.min(MAX_FOURIER_HARMONICS, Math.round(options.harmonics ?? 144)),
+  );
+  const useExactPolys = requestedH >= 96 && key !== 'CAR' && key !== 'CIRCLE';
+
+  const drawStudioBg = (floorCenter: { x: number; y: number }) => {
+    if (transparent) return;
     ctx.fillStyle = STUDIO_BG;
     ctx.fillRect(0, 0, PNG_WIDTH, PNG_HEIGHT);
-    const glow = ctx.createRadialGradient(cx, cy, PNG_HEIGHT * 0.04, cx, cy, PNG_WIDTH * 0.46);
+    const glow = ctx.createRadialGradient(
+      cx,
+      cy * 0.7,
+      PNG_HEIGHT * 0.04,
+      cx,
+      cy,
+      PNG_WIDTH * 0.48,
+    );
     glow.addColorStop(0, 'rgba(128, 227, 215, 0.14)');
     glow.addColorStop(1, 'rgba(128, 227, 215, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, PNG_WIDTH, PNG_HEIGHT);
 
-    // Subtle studio perspective floor grid anchored safely above bottom margin
-    const floorCenter = project3D(0, FLOOR_Y, 0, cam, cx, cy, sc);
-    const gridGrad = ctx.createRadialGradient(
-      floorCenter.x,
-      floorCenter.y,
-      sc * 0.15,
-      floorCenter.x,
-      floorCenter.y,
-      sc * 1.9,
-    );
-    gridGrad.addColorStop(0, 'rgba(128, 227, 215, 0.14)');
-    gridGrad.addColorStop(0.7, 'rgba(128, 227, 215, 0.05)');
-    gridGrad.addColorStop(1, 'rgba(128, 227, 215, 0)');
+    const floorR = sc * 1.75;
     ctx.save();
-    ctx.strokeStyle = gridGrad;
-    ctx.lineWidth = 1.25;
+    ctx.translate(floorCenter.x, floorCenter.y);
+    ctx.scale(1, 0.2);
+    const floorSpot = ctx.createRadialGradient(0, 0, sc * 0.08, 0, 0, floorR);
+    floorSpot.addColorStop(0, 'rgba(128, 227, 215, 0.13)');
+    floorSpot.addColorStop(0.55, 'rgba(128, 227, 215, 0.032)');
+    floorSpot.addColorStop(1, 'rgba(11, 14, 20, 0)');
+    ctx.fillStyle = floorSpot;
     ctx.beginPath();
-    for (let i = -2; i <= 2; i += 1) {
-      const fz = (i / 2) * 0.58;
-      const a = project3D(-1.55, FLOOR_Y, fz, cam, cx, cy, sc);
-      const b = project3D(1.55, FLOOR_Y, fz, cam, cx, cy, sc);
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-    }
-    for (let i = -4; i <= 4; i += 1) {
-      const fx = (i / 4) * 1.55;
-      const a = project3D(fx, FLOOR_Y, -0.58, cam, cx, cy, sc);
-      const b = project3D(fx, FLOOR_Y, 0.58, cam, cx, cy, sc);
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-    }
-    ctx.stroke();
+    ctx.arc(0, 0, floorR, 0, TAU);
+    ctx.fill();
     ctx.restore();
-  }
-
-  const curve = computeShapeFourier3D(shape, PNG_WIDTH / PNG_HEIGHT);
-  const harmonics = Math.max(
-    1,
-    Math.min(
-      curve.terms.length || 1,
-      Math.min(MAX_FOURIER_HARMONICS, Math.round(options.harmonics ?? 144)),
-    ),
-  );
-  const n = curve.sampleCount;
-  const skipPenUp = harmonics >= 7;
-
-  const xs = new Float32Array(n);
-  const ys = new Float32Array(n);
-  const zs = new Float32Array(n);
-  for (let i = 0; i < n; i += 1) {
-    const [fx, fy, fz] = evalFourierPoint3D(curve, i / n, harmonics, 0);
-    xs[i] = fx;
-    ys[i] = fy;
-    zs[i] = fz;
-  }
+  };
 
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Smoothly faded studio floor reflection ending well above bottom margin (>= 70px clearance)
+  if (useExactPolys) {
+    const glyphs = getShapePolylines(shape, PNG_WIDTH / PNG_HEIGHT);
+    const baseDepth = key === 'MOX_BROKEN' ? 0.2 : 0.155;
+    let maxY = 0.22;
+    for (const g of glyphs) {
+      for (const poly of g.polylines) {
+        for (const [, py] of poly) {
+          if (py > maxY) maxY = py;
+        }
+      }
+    }
+    const floorY = Math.max(0.35, maxY + 0.13);
+    const floorCenter = project3D(0, floorY, 0, cam, cx, cy, sc);
+    drawStudioBg(floorCenter);
+
+    const traceFace = (
+      targetCtx: CanvasRenderingContext2D,
+      front: boolean,
+      scaleFactor: number,
+      mirrorToFloor: boolean,
+    ) => {
+      targetCtx.beginPath();
+      for (const g of glyphs) {
+        const zShift = key === 'MOX_BROKEN' ? (g.glyphIndex - 1) * 0.12 : 0;
+        const z = (front ? -baseDepth : baseDepth) + zShift;
+        for (const poly of g.polylines) {
+          if (poly.length < 2) continue;
+          const start = poly[0]!;
+          const end = poly[poly.length - 1]!;
+          const isClosed = Math.hypot(start[0] - end[0], start[1] - end[1]) < 1e-3;
+          const lim = isClosed ? poly.length - 1 : poly.length;
+          for (let i = 0; i < lim; i += 1) {
+            const [gx, gy] = poly[i]!;
+            const py = mirrorToFloor ? floorY + Math.max(0, floorY - gy) * 0.28 : gy;
+            const p = project3D(gx, py, z, cam, cx, cy, sc);
+            if (i === 0) targetCtx.moveTo(p.x * scaleFactor, p.y * scaleFactor);
+            else targetCtx.lineTo(p.x * scaleFactor, p.y * scaleFactor);
+          }
+          if (isClosed) targetCtx.closePath();
+        }
+      }
+    };
+
+    if (!transparent) {
+      const reflGrad = ctx.createLinearGradient(
+        0,
+        floorCenter.y,
+        0,
+        Math.min(PNG_HEIGHT - 68, floorCenter.y + 165),
+      );
+      reflGrad.addColorStop(0, 'rgba(128, 227, 215, 0.18)');
+      reflGrad.addColorStop(0.65, 'rgba(128, 227, 215, 0.05)');
+      reflGrad.addColorStop(1, 'rgba(128, 227, 215, 0)');
+      ctx.save();
+      ctx.strokeStyle = reflGrad;
+      ctx.lineWidth = 2.4;
+      traceFace(ctx, false, 1, true);
+      ctx.stroke();
+      traceFace(ctx, true, 1, true);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Back 3D plane (depth-dimmed cool teal)
+    ctx.save();
+    ctx.strokeStyle = palette[1];
+    ctx.lineWidth = 2.8;
+    ctx.globalAlpha = 0.44;
+    traceFace(ctx, false, 1, false);
+    ctx.stroke();
+    ctx.restore();
+
+    // Front 3D plane + bright specular white-mint core
+    ctx.save();
+    ctx.strokeStyle = palette[0];
+    ctx.lineWidth = 4.4;
+    ctx.globalAlpha = 0.96;
+    traceFace(ctx, true, 1, false);
+    ctx.stroke();
+    ctx.strokeStyle = '#e6fffa';
+    ctx.lineWidth = 1.7;
+    ctx.globalAlpha = 0.88;
+    ctx.stroke();
+    ctx.restore();
+
+    // Dual-buffer bilinear HDR bloom matching live studio optics
+    compositeDualBloom(ctx, (qCtx, scale) => {
+      qCtx.strokeStyle = palette[1];
+      qCtx.lineWidth = 2.5;
+      qCtx.globalAlpha = 0.28;
+      traceFace(qCtx, false, scale, false);
+      qCtx.stroke();
+
+      qCtx.strokeStyle = palette[0];
+      qCtx.lineWidth = 4.2;
+      qCtx.globalAlpha = 0.95;
+      traceFace(qCtx, true, scale, false);
+      qCtx.stroke();
+
+      qCtx.strokeStyle = '#ffffff';
+      qCtx.lineWidth = 1.8;
+      qCtx.globalAlpha = 0.72;
+      qCtx.stroke();
+    });
+
+    off.toBlob((blob) => {
+      if (blob) triggerDownload(blob, filename);
+    }, 'image/png');
+    return;
+  }
+
+  const curve = computeShapeFourier3D(shape, PNG_WIDTH / PNG_HEIGHT);
+  const harmonics = Math.max(1, Math.min(curve.terms.length || 1, requestedH));
+  const n = curve.sampleCount;
+  const skipPenUp = harmonics >= 7;
+  const floorY =
+    curve.shape === 'CAR' ? Math.max(0.3, curve.maxY + 0.004) : Math.max(0.35, curve.maxY + 0.13);
+  const floorCenter = project3D(0, floorY, 0, cam, cx, cy, sc);
+  drawStudioBg(floorCenter);
+
+  const xs = new Float32Array(n);
+  const ys = new Float32Array(n);
+  const zs = new Float32Array(n);
+  evalFourierCurveBuffers3D(curve, harmonics, 0, xs, ys, zs);
+
+  const px = new Float32Array(n);
+  const py = new Float32Array(n);
+  const pz = new Float32Array(n);
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  for (let i = 0; i < n; i += 1) {
+    const p = project3D(xs[i]!, ys[i]!, zs[i]!, cam, cx, cy, sc);
+    px[i] = p.x;
+    py[i] = p.y;
+    pz[i] = p.z;
+    if (p.z < zMin) zMin = p.z;
+    if (p.z > zMax) zMax = p.z;
+  }
+  const invSpan = 1 / Math.max(0.05, zMax - zMin);
+
   if (!transparent) {
-    const floorTop = project3D(0, FLOOR_Y, 0, cam, cx, cy, sc).y;
     const reflGrad = ctx.createLinearGradient(
       0,
-      floorTop,
+      floorCenter.y,
       0,
-      Math.min(PNG_HEIGHT - 68, floorTop + 170),
+      Math.min(PNG_HEIGHT - 68, floorCenter.y + 165),
     );
-    reflGrad.addColorStop(0, 'rgba(128, 227, 215, 0.16)');
+    reflGrad.addColorStop(0, 'rgba(128, 227, 215, 0.18)');
     reflGrad.addColorStop(0.65, 'rgba(128, 227, 215, 0.05)');
     reflGrad.addColorStop(1, 'rgba(128, 227, 215, 0)');
 
     ctx.save();
     ctx.strokeStyle = reflGrad;
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     let down = false;
     for (let i = 0; i <= n; i += 1) {
@@ -211,8 +354,8 @@ export function exportLogoPng(
         down = false;
         continue;
       }
-      const yRefl = FLOOR_Y + (FLOOR_Y - (ys[idx] ?? 0)) * 0.28;
-      const p = project3D(xs[idx] ?? 0, yRefl, zs[idx] ?? 0, cam, cx, cy, sc);
+      const yRefl = floorY + Math.max(0, floorY - ys[idx]!) * 0.28;
+      const p = project3D(xs[idx]!, yRefl, zs[idx]!, cam, cx, cy, sc);
       if (!down) {
         ctx.moveTo(p.x, p.y);
         down = true;
@@ -224,43 +367,52 @@ export function exportLogoPng(
     ctx.restore();
   }
 
-  // Soft bloom + sharp depth-layered 3D Fourier sculpture
-  const strokeDepth = (wantNear: boolean, color: string, lineW: number, alpha: number) => {
+  const bands = 4;
+  for (let b = 0; b < bands; b += 1) {
+    const u = (b + 0.5) / bands;
+    const lw = 2.6 + 1.8 * u;
+    const alpha = 0.4 + 0.58 * u;
+    const color = u > 0.5 ? palette[0] : palette[1];
+
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = lineW;
+    ctx.lineWidth = lw;
     ctx.globalAlpha = alpha;
     ctx.beginPath();
-    let down = false;
-    for (let i = 0; i <= n; i += 1) {
-      const idx = i % n;
-      if (skipPenUp && curve.penUp[idx] === 1) {
-        down = false;
-        continue;
-      }
-      const p = project3D(xs[idx] ?? 0, ys[idx] ?? 0, zs[idx] ?? 0, cam, cx, cy, sc);
-      const isNear = p.z <= 0.04;
-      if (isNear !== wantNear) {
-        if (down) {
-          ctx.lineTo(p.x, p.y);
-          down = false;
-        }
-        continue;
-      }
-      if (!down) {
-        ctx.moveTo(p.x, p.y);
-        down = true;
-      } else {
-        ctx.lineTo(p.x, p.y);
-      }
+    for (let i = 1; i <= n; i += 1) {
+      const i1 = i % n;
+      const i0 = (i1 - 1 + n) % n;
+      if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) continue;
+      const zMid = (pz[i0]! + pz[i1]!) * 0.5;
+      const bi = Math.min(bands - 1, Math.max(0, Math.floor((zMax - zMid) * invSpan * bands)));
+      if (bi !== b) continue;
+      ctx.moveTo(px[i0]!, py[i0]!);
+      ctx.lineTo(px[i1]!, py[i1]!);
     }
     ctx.stroke();
+    if (b === bands - 1) {
+      ctx.strokeStyle = '#e6fffa';
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.82;
+      ctx.stroke();
+    }
     ctx.restore();
-  };
+  }
 
-  strokeDepth(false, palette[1], 3.0, 0.62);
-  strokeDepth(true, palette[0], 10.5, 0.16);
-  strokeDepth(true, palette[0], 4.0, 0.96);
+  compositeDualBloom(ctx, (qCtx, scale) => {
+    qCtx.strokeStyle = palette[0];
+    qCtx.lineWidth = 3.2;
+    qCtx.globalAlpha = 0.72;
+    qCtx.beginPath();
+    for (let i = 1; i <= n; i += 1) {
+      const i1 = i % n;
+      const i0 = (i1 - 1 + n) % n;
+      if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) continue;
+      qCtx.moveTo(px[i0]! * scale, py[i0]! * scale);
+      qCtx.lineTo(px[i1]! * scale, py[i1]! * scale);
+    }
+    qCtx.stroke();
+  });
 
   off.toBlob((blob) => {
     if (blob) triggerDownload(blob, filename);

@@ -3,6 +3,8 @@ import type { AudioCue, AudioSynth } from '../core/types';
 const MASTER_GAIN = 0.22;
 const CLIP_CEILING = 0.885;
 const SNAP_SCALE = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99] as const;
+// D-Lydian harmonic series for Fourier N-slider & 3D morph resonance
+const LYDIAN_OVERTONES = [146.83, 220.0, 293.66, 369.99, 440.0, 554.37, 659.25, 880.0] as const;
 
 function createSoftClipCurve(samples = 256): Float32Array<ArrayBuffer> {
   const curve = new Float32Array(new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT));
@@ -22,9 +24,9 @@ function getAudioContextCtor(): (new () => AudioContext) | null {
   return g.AudioContext ?? g.webkitAudioContext ?? null;
 }
 
-function setParam(param: AudioParam, value: number, atTime: number): void {
-  param.value = value;
-  param.setValueAtTime(value, atTime);
+function setParamSmooth(param: AudioParam, value: number, atTime: number, tau = 0.012): void {
+  param.cancelScheduledValues(atTime);
+  param.setTargetAtTime(value, atTime, tau);
 }
 
 export function createAudioSynth(): AudioSynth {
@@ -32,6 +34,7 @@ export function createAudioSynth(): AudioSynth {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let snapIdx = 0;
+  let lastScrubMs = 0;
 
   function ensureContext(): boolean {
     if (ctx && master) return true;
@@ -43,7 +46,8 @@ export function createAudioSynth(): AudioSynth {
       const shaper = ctx.createWaveShaper();
       shaper.curve = createSoftClipCurve();
       shaper.oversample = '2x';
-      setParam(master.gain, MASTER_GAIN, ctx.currentTime);
+      master.gain.setValueAtTime(0.0001, ctx.currentTime);
+      setParamSmooth(master.gain, MASTER_GAIN, ctx.currentTime, 0.015);
       master.connect(shaper);
       shaper.connect(ctx.destination);
       return true;
@@ -61,37 +65,93 @@ export function createAudioSynth(): AudioSynth {
     offset: number,
     dur: number,
     gain: number,
+    lpfCutoffHz?: number,
   ): void {
     if (!ctx || !master) return;
     const t = ctx.currentTime + offset;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
     osc.type = type;
-    setParam(osc.frequency, f0, t);
+    osc.frequency.setValueAtTime(Math.max(20, f0), t);
     if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    setParam(env.gain, 0.0001, t);
+    env.gain.setValueAtTime(0.0001, t);
     env.gain.linearRampToValueAtTime(gain, t + Math.min(0.015, dur * 0.25));
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(env);
-    env.connect(master);
+
+    if (lpfCutoffHz !== undefined) {
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.Q.setValueAtTime(2.4, t);
+      lpf.frequency.setValueAtTime(Math.max(180, Math.min(12000, lpfCutoffHz)), t);
+      osc.connect(lpf);
+      lpf.connect(env);
+      env.connect(master);
+      osc.onended = () => {
+        osc.disconnect();
+        lpf.disconnect();
+        env.disconnect();
+      };
+    } else {
+      osc.connect(env);
+      env.connect(master);
+      osc.onended = () => {
+        osc.disconnect();
+        env.disconnect();
+      };
+    }
+
     osc.start(t);
-    osc.stop(t + dur + 0.015);
+    osc.stop(t + dur + 0.02);
   }
 
   function setEnabled(next: boolean): boolean {
     if (!next) {
       enabled = false;
-      if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => undefined);
+      if (ctx && master) {
+        setParamSmooth(master.gain, 0.0001, ctx.currentTime, 0.012);
+        const closingCtx = ctx;
+        window.setTimeout(() => {
+          if (!enabled && closingCtx.state === 'running') {
+            void closingCtx.suspend().catch(() => undefined);
+          }
+        }, 55);
+      }
       return false;
     }
     if (!ensureContext() || !ctx || !master) {
       enabled = false;
       return false;
     }
-    setParam(master.gain, MASTER_GAIN, ctx.currentTime);
+    setParamSmooth(master.gain, MASTER_GAIN, ctx.currentTime, 0.015);
     void ctx.resume().catch(() => undefined);
     enabled = true;
     return true;
+  }
+
+  function playHarmonicScrub(n: number, maxN: number): void {
+    if (!enabled || !ctx || !master) return;
+    const now = performance.now();
+    if (now - lastScrubMs < 45) return;
+    lastScrubMs = now;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+
+    const safeN = Math.max(1, Math.min(maxN, Math.round(n)));
+    const ratio = Math.log(safeN) / Math.max(1, Math.log(Math.max(2, maxN)));
+    const cutoff = 280 * Math.pow(safeN, 0.62);
+    const noteIdx = Math.min(
+      LYDIAN_OVERTONES.length - 1,
+      Math.floor(ratio * LYDIAN_OVERTONES.length),
+    );
+    const f = LYDIAN_OVERTONES[noteIdx] ?? 146.83;
+
+    // N=1..8: pure fundamental sine; higher N blooms D-Lydian overtones + crystal shimmer
+    tone('sine', 146.83, 146.83, 0, 0.085, 0.12, cutoff);
+    if (safeN >= 6) {
+      tone('triangle', f, f * 1.004, 0, 0.095, 0.09 * (0.4 + ratio * 0.6), cutoff);
+    }
+    if (safeN >= 48) {
+      tone('sine', f * 2, f * 2, 0.01, 0.08, 0.045 * ratio, cutoff * 1.4);
+    }
   }
 
   function play(cue: AudioCue, intensity = 1, variant?: string): void {
@@ -121,6 +181,10 @@ export function createAudioSynth(): AudioSynth {
     } else if (cue === 'chaos') {
       tone('sawtooth', 165, 58, 0, 0.17, 0.28 * lv);
       tone('square', 235, 92, 0.015, 0.11, 0.12 * lv);
+    } else if (cue === 'morph') {
+      tone('sine', 146.83, 220.0, 0, 0.34, 0.14 * lv, 1400);
+      tone('triangle', 293.66, 369.99, 0.04, 0.32, 0.11 * lv, 2600);
+      tone('sine', 440.0, 587.33, 0.09, 0.28, 0.08 * lv, 4200);
     } else if (cue === 'mutate') {
       tone('sine', 330, 330, 0, 0.14, 0.15 * lv);
       tone('sine', 494, 494, 0.045, 0.16, 0.15 * lv);
@@ -163,5 +227,5 @@ export function createAudioSynth(): AudioSynth {
     if (closing) void closing.close().catch(() => undefined);
   }
 
-  return { setEnabled, play, dispose };
+  return { setEnabled, play, playHarmonicScrub, dispose };
 }
