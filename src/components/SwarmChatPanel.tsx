@@ -413,10 +413,10 @@ export function SwarmChatPanel({
             {deepLinkActive ? (
               <>
                 <span
-                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]/60"
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]/80"
                   aria-hidden="true"
                 />
-                <span className="truncate">Песочница · пауза</span>
+                <span className="truncate text-[var(--ink)]/70">Песочница · свободно</span>
               </>
             ) : chatPaused ? (
               <>

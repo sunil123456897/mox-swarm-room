@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { MAX_FOURIER_HARMONICS } from '../core/fourierEngine';
-import { normalizeLogoText } from '../core/glyphTargets';
-import type { BuildVisualState, OrbitParams, StageCue } from '../core/types';
+import {
+  normalizeLogoText,
+  registerCustomShape,
+  type CustomShapeHandle,
+} from '../core/glyphTargets';
+import type { BuildVisualState, OrbitParams, ReelAudioSession, StageCue } from '../core/types';
+import { parseSvgToPolylines } from '../lib/svgImport';
 import { OrbitCanvas, type OrbitCanvasHandle } from './OrbitCanvas';
 import { StageHeader } from './StageHeader';
 import { resolveSandboxOrbit, StageSandboxBar } from './StageSandboxBar';
@@ -19,6 +24,8 @@ export interface LiveStagePanelProps {
   introProgress?: number | null;
   onSkipIntro?: () => void;
   onExitDeepLink?: () => void;
+  onActivateCustomSandbox?: () => void;
+  onPrepareReelAudio?: (durationSec: number) => ReelAudioSession | null;
   onSandboxSync?: (word: string, harmonics: number) => void;
   onSandboxWord?: (word: string) => void;
   onChaosSpam?: (count: number) => void;
@@ -77,6 +84,8 @@ export function LiveStagePanel({
   introProgress = null,
   onSkipIntro,
   onExitDeepLink,
+  onActivateCustomSandbox,
+  onPrepareReelAudio,
   onSandboxSync,
   onSandboxWord,
   onChaosSpam,
@@ -85,12 +94,15 @@ export function LiveStagePanel({
   onOpenProofs,
 }: LiveStagePanelProps) {
   const canvasRef = useRef<OrbitCanvasHandle | null>(null);
+  const svgInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
   const lastChaosMsRef = useRef(0);
   const chaosClicksRef = useRef<number[]>([]);
   const lastAutoBurstIdRef = useRef<string | null>(null);
   const timersRef = useRef<number[]>([]);
   const wordTimerRef = useRef<number | null>(null);
   const dftDebounceRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const [isPaused, setIsPaused] = useState(false);
   const [localExpanded, setLocalExpanded] = useState(false);
@@ -99,13 +111,21 @@ export function LiveStagePanel({
     active: boolean;
     word: string;
     committedWord: string;
+    customShape: CustomShapeHandle | null;
     key: number;
   }>(() => ({
     active: deepLinkActive,
     word: deepLinkActive ? initialWord : 'MOX',
     committedWord: deepLinkActive ? initialWord : 'MOX',
+    customShape: null,
     key: resetKey,
   }));
+  const [sketchMode, setSketchMode] = useState(false);
+  const [sketchTool, setSketchTool] = useState<'draw' | 'orbit'>('draw');
+  const [sketchStrokeCount, setSketchStrokeCount] = useState(0);
+  const [reelSecondsLeft, setReelSecondsLeft] = useState<number | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [chaosPulse, setChaosPulse] = useState(false);
   const [spamWarn, setSpamWarn] = useState(false);
   const [wiggleX, setWiggleX] = useState<0 | 3 | -3>(0);
@@ -117,11 +137,30 @@ export function LiveStagePanel({
   const sandboxLive =
     sandboxUnlocked && (deepLinkActive || (sandbox.active && sandbox.key === resetKey));
   const customWord = sandboxLive ? sandbox.word : 'MOX';
-  const committedWord = sandboxLive ? sandbox.committedWord : 'MOX';
+  const activeCustomShape = sandboxLive ? sandbox.customShape : null;
+  const activeShapeKey = activeCustomShape
+    ? activeCustomShape.key
+    : sandboxLive
+      ? sandbox.committedWord
+      : 'MOX';
+  const stageLabel = sketchMode
+    ? '3D SKETCH'
+    : activeCustomShape
+      ? activeCustomShape.label
+      : normalizeLogoText(customWord);
   const effectiveOrbit = useMemo<OrbitParams>(
-    () => (sandboxLive ? resolveSandboxOrbit(committedWord, harmonics) : build.orbit),
-    [sandboxLive, committedWord, harmonics, build.orbit],
+    () => (sandboxLive ? resolveSandboxOrbit(activeShapeKey, harmonics) : build.orbit),
+    [sandboxLive, activeShapeKey, harmonics, build.orbit],
   );
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastMsg(null);
+    }, 3500);
+  }, []);
 
   const schedule = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -136,6 +175,7 @@ export function LiveStagePanel({
       for (const id of timersRef.current) window.clearTimeout(id);
       if (wordTimerRef.current !== null) window.clearTimeout(wordTimerRef.current);
       if (dftDebounceRef.current !== null) window.clearTimeout(dftDebounceRef.current);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     },
     [],
   );
@@ -191,17 +231,125 @@ export function LiveStagePanel({
     schedule(() => setChaosPulse(false), 320);
   }, [chaosDisabled, onChaos, onChaosSpam, schedule]);
 
+  const applyImportedSvg = useCallback(
+    (rawSvg: string, fallbackLabel?: string) => {
+      const parsed = parseSvgToPolylines(rawSvg);
+      if (!parsed.ok) {
+        showToast(parsed.reason);
+        return;
+      }
+      const label =
+        parsed.label !== 'SVG' ? parsed.label : (fallbackLabel?.replace(/\.svg$/i, '') ?? 'SVG');
+      const handle = registerCustomShape({
+        label,
+        kind: '2d',
+        polylines: parsed.polylines,
+      });
+      if (!handle) {
+        showToast('Контур слишком мелкий — попробуй другой SVG');
+        return;
+      }
+      if (!sandboxUnlocked) onActivateCustomSandbox?.();
+      setSketchMode(false);
+      setSandbox({
+        active: true,
+        word: handle.label,
+        committedWord: handle.label,
+        customShape: handle,
+        key: resetKey,
+      });
+      onAudioCue?.('morph');
+    },
+    [onActivateCustomSandbox, onAudioCue, resetKey, sandboxUnlocked, showToast],
+  );
+
+  const importSvgFile = useCallback(
+    (file: File) => {
+      if (file.size > 524_288) {
+        showToast('SVG больше 512 КБ — упрости логотип перед импортом');
+        return;
+      }
+      void file
+        .text()
+        .then((txt) => applyImportedSvg(txt, file.name))
+        .catch(() => showToast('Не удалось прочитать SVG-файл'));
+    },
+    [applyImportedSvg, showToast],
+  );
+
+  // Global Figma Ctrl+V SVG import (never intercepts normal text paste inside inputs)
+  useEffect(() => {
+    if (!isActive || introProgress !== null) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const svgFile = Array.from(cd.files).find(
+        (f) => f.type.includes('svg') || f.name.toLowerCase().endsWith('.svg'),
+      );
+      if (svgFile) {
+        e.preventDefault();
+        importSvgFile(svgFile);
+        return;
+      }
+      const text = cd.getData('text/plain') || cd.getData('image/svg+xml') || '';
+      if (/<svg[\s>]/i.test(text)) {
+        e.preventDefault();
+        applyImportedSvg(text);
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [applyImportedSvg, importSvgFile, introProgress, isActive]);
+
+  const handleCommitSketch = useCallback(() => {
+    const handle = canvasRef.current?.commitSketch() ?? null;
+    if (!handle) {
+      showToast('Нарисуй хотя бы один штрих на холсте');
+      return;
+    }
+    setSketchMode(false);
+    setSketchTool('draw');
+    setSandbox({
+      active: true,
+      word: handle.label,
+      committedWord: handle.label,
+      customShape: handle,
+      key: resetKey,
+    });
+    onAudioCue?.('morph');
+  }, [onAudioCue, resetKey, showToast]);
+
+  // Keyboard shortcuts while 3D sketch mode is active
+  useEffect(() => {
+    if (!sketchMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSketchMode(false);
+      } else if (e.key === 'Enter' && sketchStrokeCount > 0) {
+        e.preventDefault();
+        handleCommitSketch();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        canvasRef.current?.undoSketch();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleCommitSketch, sketchMode, sketchStrokeCount]);
+
   const handleWordChange = (raw: string) => {
     setSandbox((prev) => ({
       active: true,
       word: raw,
       committedWord: prev.key === resetKey || deepLinkActive ? prev.committedWord : 'MOX',
+      customShape: null,
       key: resetKey,
     }));
     const norm = normalizeLogoText(raw);
     if (dftDebounceRef.current !== null) window.clearTimeout(dftDebounceRef.current);
     dftDebounceRef.current = window.setTimeout(() => {
-      setSandbox((prev) => ({ ...prev, committedWord: norm }));
+      setSandbox((prev) => ({ ...prev, committedWord: norm, customShape: null }));
       onSandboxSync?.(norm, harmonics);
     }, 90);
     if (wordTimerRef.current !== null) window.clearTimeout(wordTimerRef.current);
@@ -212,7 +360,13 @@ export function LiveStagePanel({
   };
 
   const handleResetWord = () => {
-    setSandbox({ active: true, word: 'MOX', committedWord: 'MOX', key: resetKey });
+    setSandbox({
+      active: true,
+      word: 'MOX',
+      committedWord: 'MOX',
+      customShape: null,
+      key: resetKey,
+    });
     onSandboxSync?.('MOX', harmonics);
     if (wordTimerRef.current !== null) {
       window.clearTimeout(wordTimerRef.current);
@@ -231,16 +385,31 @@ export function LiveStagePanel({
       active: true,
       word: prev.key === resetKey || deepLinkActive ? prev.word : 'MOX',
       committedWord: prev.key === resetKey || deepLinkActive ? prev.committedWord : 'MOX',
+      customShape: prev.key === resetKey || deepLinkActive ? prev.customShape : null,
       key: resetKey,
     }));
     // Live real-time Fourier refinement without wiping the canvas!
     onHarmonicScrub?.(next, MAX_FOURIER_HARMONICS);
-    if (sandboxUnlocked) onSandboxSync?.(normalizeLogoText(customWord), next);
+    if (sandboxUnlocked && !activeCustomShape) onSandboxSync?.(normalizeLogoText(customWord), next);
+  };
+
+  const handleStartReel = () => {
+    const audio = onPrepareReelAudio?.(6) ?? null;
+    const ok = canvasRef.current?.startReel(audio, stageLabel) ?? false;
+    if (!ok) {
+      audio?.stop();
+      showToast('Запись видео не поддерживается в этом браузере');
+    }
   };
 
   const sandboxProps = {
     customWord,
+    customShapeLabel: activeCustomShape?.label ?? null,
     harmonics,
+    sketchMode,
+    sketchTool,
+    sketchStrokeCount,
+    reelSecondsLeft,
     onWordChange: handleWordChange,
     onResetWord: handleResetWord,
     onHarmonicsChange: handleHarmonicsChange,
@@ -251,6 +420,50 @@ export function LiveStagePanel({
       ),
     onExportPng: (transparent: boolean) => canvasRef.current?.exportPng(transparent),
     onExportSvg: () => canvasRef.current?.exportSvg(),
+    onStartReel: handleStartReel,
+    onCancelReel: () => canvasRef.current?.cancelReel(),
+    onEnterSketch: () => {
+      setSketchTool('draw');
+      setSketchMode(true);
+    },
+    onToggleSketchTool: () => setSketchTool((t) => (t === 'draw' ? 'orbit' : 'draw')),
+    onUndoSketch: () => canvasRef.current?.undoSketch(),
+    onCancelSketch: () => setSketchMode(false),
+    onCommitSketch: handleCommitSketch,
+    onTriggerSvgUpload: () => svgInputRef.current?.click(),
+  };
+
+  const handleDragEnter = (e: DragEvent<HTMLElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    const file = Array.from(e.dataTransfer.files).find(
+      (f) => f.type.includes('svg') || f.name.toLowerCase().endsWith('.svg'),
+    );
+    if (!file) {
+      showToast('Перетащи векторный .svg файл (например, из Figma)');
+      return;
+    }
+    importSvgFile(file);
   };
 
   const isSlop = build.theme === 'slop' && !deepLinkActive;
@@ -271,6 +484,10 @@ export function LiveStagePanel({
     <section
       data-build-theme={deepLinkActive ? 'studio' : build.theme}
       aria-label="Сцена симуляции билда"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       className={`relative flex shrink-0 flex-col overflow-hidden lg:block lg:h-full lg:flex-1 lg:min-h-0 ${
         isSlop
           ? 'slop-frame'
@@ -279,11 +496,25 @@ export function LiveStagePanel({
             : 'bg-[var(--bg)]'
       } ${mobileExpanded ? 'h-full flex-1' : ''}`}
     >
+      <input
+        ref={svgInputRef}
+        type="file"
+        accept=".svg,image/svg+xml"
+        aria-label="Загрузить SVG-файл"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.currentTarget.value = '';
+          if (f) importSvgFile(f);
+        }}
+      />
+
       <StageHeader
         build={build}
         cue={cue}
         deepLinkActive={deepLinkActive}
         customWord={customWord}
+        stageLabel={stageLabel}
         mobileExpanded={mobileExpanded}
         introActive={introActive}
       />
@@ -299,9 +530,29 @@ export function LiveStagePanel({
           harmonicsOverride={sandboxLive ? harmonics : null}
           bloatFps={deepLinkActive ? 0 : (cue.bloatFps ?? 0)}
           introProgress={introProgress}
+          sketchMode={sketchMode}
+          sketchTool={sketchTool}
+          onSketchStrokeCountChange={setSketchStrokeCount}
+          onReelStateChange={setReelSecondsLeft}
           onRipple={() => onAudioCue?.('ripple')}
           onMorph={() => onAudioCue?.('morph')}
         />
+
+        {dragActive && (
+          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[var(--bg)]/80 backdrop-blur-sm">
+            <span className="font-mono text-xs tracking-[0.08em] text-[var(--accent)] uppercase">
+              Отпусти .svg — соберём 3D-астролябию Фурье
+            </span>
+          </div>
+        )}
+
+        {sketchMode && (
+          <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[var(--accent-border)] bg-[var(--bg)]/85 px-3 py-1 font-mono text-[11px] text-[var(--accent-ink)] backdrop-blur-md lg:top-16">
+            {sketchTool === 'draw'
+              ? 'Рисуй контур · ПКМ / Shift — крутить 3D'
+              : 'Крути камеру · переключи на «Перо» для нового штриха'}
+          </div>
+        )}
         <button
           type="button"
           onClick={toggleExpand}
@@ -362,47 +613,64 @@ export function LiveStagePanel({
             </div>
           )}
 
+          {toastMsg && (
+            <div
+              role="status"
+              className="pointer-events-auto rounded-lg border border-amber-400/55 bg-[var(--bg)]/92 px-3 py-1 text-xs text-amber-200 shadow-lg backdrop-blur-md"
+            >
+              {toastMsg}
+            </div>
+          )}
+
           {/* Single unified floating glass dock on desktop; compact bar on mobile */}
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 lg:inline-flex lg:justify-center lg:rounded-xl lg:border lg:border-white/10 lg:bg-[var(--bg)]/72 lg:px-2.5 lg:py-1.5 lg:shadow-[0_10px_32px_rgba(0,0,0,0.45)] lg:backdrop-blur-md">
-            <button
-              type="button"
-              disabled={chaosDisabled}
-              title={chaosDisabled ? 'Отключено политикой бережности' : undefined}
-              onClick={handleChaosClick}
-              style={wiggleX ? { transform: `translateX(${wiggleX}px)` } : undefined}
-              className={`${btn} min-h-[34px] transition-transform ${chaosStyle}`}
-            >
-              <Svg d="M9.5 1.75 3.5 9h4.25L6.5 14.25 12.5 7H8.25L9.5 1.75Z" />
-              <span>{chaosLabel}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={isPaused ? 'Возобновить 3D-сцену' : 'Поставить 3D-сцену на паузу'}
-              title={isPaused ? 'Возобновить 3D-сцену' : 'Пауза 3D-сцены'}
-              onClick={() => setIsPaused((p) => !p)}
-              className={`${btn} min-h-[34px] w-[34px] px-0`}
-            >
-              <Svg
-                d={isPaused ? 'M4.75 3.25 12.5 8l-7.75 4.75V3.25Z' : 'M5.5 3.25v9.5M10.5 3.25v9.5'}
-              />
-            </button>
-            {build.proofsMode === 'verified' && !deepLinkActive && onOpenProofs && (
-              <button
-                type="button"
-                onClick={onOpenProofs}
-                className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
-              >
-                4 пруфа ↗
-              </button>
-            )}
-            {deepLinkActive && onExitDeepLink && (
-              <button
-                type="button"
-                onClick={onExitDeepLink}
-                className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
-              >
-                Пройти историю роя
-              </button>
+            {!sketchMode && (
+              <>
+                <button
+                  type="button"
+                  disabled={chaosDisabled}
+                  title={chaosDisabled ? 'Отключено политикой бережности' : undefined}
+                  onClick={handleChaosClick}
+                  style={wiggleX ? { transform: `translateX(${wiggleX}px)` } : undefined}
+                  className={`${btn} min-h-[34px] transition-transform ${chaosStyle}`}
+                >
+                  <Svg d="M9.5 1.75 3.5 9h4.25L6.5 14.25 12.5 7H8.25L9.5 1.75Z" />
+                  <span>{chaosLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={isPaused ? 'Возобновить 3D-сцену' : 'Поставить 3D-сцену на паузу'}
+                  title={isPaused ? 'Возобновить 3D-сцену' : 'Пауза 3D-сцены'}
+                  onClick={() => setIsPaused((p) => !p)}
+                  className={`${btn} min-h-[34px] w-[34px] px-0`}
+                >
+                  <Svg
+                    d={
+                      isPaused
+                        ? 'M4.75 3.25 12.5 8l-7.75 4.75V3.25Z'
+                        : 'M5.5 3.25v9.5M10.5 3.25v9.5'
+                    }
+                  />
+                </button>
+                {build.proofsMode === 'verified' && !deepLinkActive && onOpenProofs && (
+                  <button
+                    type="button"
+                    onClick={onOpenProofs}
+                    className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
+                  >
+                    4 пруфа ↗
+                  </button>
+                )}
+                {deepLinkActive && onExitDeepLink && (
+                  <button
+                    type="button"
+                    onClick={onExitDeepLink}
+                    className="inline-flex min-h-[34px] flex-1 items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer sm:flex-none"
+                  >
+                    Пройти историю роя
+                  </button>
+                )}
+              </>
             )}
             {sandboxUnlocked && <StageSandboxBar {...sandboxProps} />}
           </div>

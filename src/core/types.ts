@@ -227,10 +227,16 @@ export interface FourierEngine {
   snapshot(): FourierStateSnapshot;
 }
 
+export interface ReelAudioSession {
+  readonly stream: MediaStream;
+  stop(): void;
+}
+
 export interface AudioSynth {
   setEnabled(enabled: boolean): boolean;
   play(cue: AudioCue, intensity?: number, variant?: string): void;
   playHarmonicScrub?(n: number, maxN: number): void;
+  startReelAudio?(durationSec: number): ReelAudioSession | null;
   dispose(): void;
 }
 export interface VerifiedProof {

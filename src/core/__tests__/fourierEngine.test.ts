@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLogoSvgMarkup } from '../../lib/exportLogo';
+import { splitLocalSubpaths } from '../../lib/svgImport';
 import {
   computeShapeFourier3D,
   createFourierEngine,
@@ -8,8 +9,15 @@ import {
   LOOP_SAMPLES,
   MAX_FOURIER_HARMONICS,
   project3D,
+  unprojectToCameraPlane,
 } from '../fourierEngine';
-import { normalizeLogoText } from '../glyphTargets';
+import {
+  clearCustomShapes,
+  getCustomShapeMeta,
+  isCustomShapeKey,
+  normalizeLogoText,
+  registerCustomShape,
+} from '../glyphTargets';
 import { deriveBuildState, INITIAL_METRICS } from '../simReducer';
 import type { Camera3D } from '../types';
 
@@ -235,5 +243,134 @@ describe('fourierEngine 3D circular astrolabe & phase-aligned morph', () => {
 
     const circleSvg = buildLogoSvgMarkup('CIRCLE', palette, 800, 600);
     expect(circleSvg).toContain('<g id="glyph-0" data-char="CIRCLE"');
+  });
+
+  it('round-trips unprojectToCameraPlane -> project3D within 1e-5 across tilted cameras', () => {
+    const vp = { cx: 520, cy: 360, sc: 280 };
+    for (const cam of [
+      { yaw: -0.34, pitch: 0.2, focal: 3.6, zoom: 1.02 },
+      { yaw: 1.15, pitch: -0.42, focal: 3.6, zoom: 1.35 },
+      { yaw: -2.1, pitch: 0.65, focal: 3.6, zoom: 0.8 },
+    ] as const) {
+      for (const [sx, sy] of [
+        [520, 360],
+        [680, 290],
+        [340, 445],
+      ] as const) {
+        const [wx, wy, wz] = unprojectToCameraPlane([sx, sy], cam, vp);
+        const p = project3D(wx, wy, wz, cam, vp.cx, vp.cy, vp.sc);
+        expect(Math.abs(p.x - sx)).toBeLessThan(1e-5);
+        expect(Math.abs(p.y - sy)).toBeLessThan(1e-5);
+        expect(Math.abs(p.z)).toBeLessThan(1e-5);
+      }
+    }
+  });
+
+  it('registers custom 2D SVG, planar single-view sketch, and true 3D multi-angle air-sculpt cleanly', () => {
+    clearCustomShapes();
+    try {
+      // Degenerate rejection
+      expect(registerCustomShape({ label: 'BAD', kind: '2d', polylines: [[[0, 0]]] })).toBeNull();
+
+      // 2D SVG square -> planar extrusion + clean SVG export without <circle> dot spam
+      const h2d = registerCustomShape({
+        label: 'figma logo!',
+        kind: '2d',
+        polylines: [
+          [
+            [0, 0],
+            [100, 0],
+            [100, 100],
+            [0, 100],
+            [0, 0],
+          ],
+        ],
+      });
+      expect(h2d).not.toBeNull();
+      expect(isCustomShapeKey(h2d!.key)).toBe(true);
+      expect(h2d!.isPlanar).toBe(true);
+      expect(getCustomShapeMeta(h2d!.key)?.label).toBe('FIGMA LO');
+
+      const c2d = computeShapeFourier3D(h2d!.key, 1.5);
+      expect(c2d.terms.length).toBeGreaterThan(20);
+      const svgOut = buildLogoSvgMarkup(h2d!.key, ['#80e3d7', '#5fd6c7', '#c8f7f1'], 1200, 675);
+      expect(svgOut).toContain('<path d="M ');
+      expect(svgOut).not.toContain('<circle ');
+
+      // Planar single-view tilted sketch -> recognized as planar via camera normal -> extruded in Z
+      const hPlanar = registerCustomShape({
+        label: 'SKETCH',
+        kind: '3d',
+        strokes: [
+          {
+            camYaw: -0.34,
+            camPitch: 0.2,
+            points: [
+              [-0.4, -0.3, -0.14],
+              [0.4, -0.3, 0.14],
+              [0.4, 0.3, 0.2],
+            ],
+          },
+        ],
+      });
+      expect(hPlanar?.isPlanar).toBe(true);
+
+      // Multi-angle 3D air-sculpt -> stays true 3D (!isPlanar) with real Z span
+      const h3d = registerCustomShape({
+        label: 'AIR',
+        kind: '3d',
+        strokes: [
+          {
+            camYaw: 0,
+            camPitch: 0,
+            points: [
+              [-0.5, -0.4, 0],
+              [0.5, 0.4, 0],
+            ],
+          },
+          {
+            camYaw: Math.PI * 0.5,
+            camPitch: 0,
+            points: [
+              [0, -0.4, -0.5],
+              [0, 0.4, 0.5],
+            ],
+          },
+        ],
+      });
+      expect(h3d?.isPlanar).toBe(false);
+      const c3d = computeShapeFourier3D(h3d!.key, 1.5);
+      let zMin = Infinity;
+      let zMax = -Infinity;
+      for (let i = 0; i < c3d.sampleCount; i += 1) {
+        const z = c3d.sampleZs[i]!;
+        if (z < zMin) zMin = z;
+        if (z > zMax) zMax = z;
+      }
+      expect(zMax - zMin).toBeGreaterThan(0.3);
+    } finally {
+      clearCustomShapes();
+    }
+  });
+
+  it('splits local SVG subpaths on moveTo jumps and snap-closes near-closed loops', () => {
+    const loopA: [number, number][] = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+      [0, 1],
+    ];
+    const loopB: [number, number][] = [
+      [50, 50],
+      [60, 50],
+      [60, 60],
+    ];
+    const split = splitLocalSubpaths([...loopA, ...loopB], 10);
+    expect(split).toHaveLength(2);
+    // loopA closes back to [0, 0]
+    expect(split[0]![0]).toEqual([0, 0]);
+    expect(split[0]![split[0]!.length - 1]).toEqual([0, 0]);
+    expect(split[1]).toHaveLength(3);
   });
 });

@@ -4,7 +4,7 @@ import {
   MAX_FOURIER_HARMONICS,
   project3D,
 } from '../core/fourierEngine';
-import { getShapePolylines } from '../core/glyphTargets';
+import { getCustomShapeMeta, getShapePolylines, isCustomShapeKey } from '../core/glyphTargets';
 import type { Camera3D } from '../core/types';
 
 export interface ExportPng3DOptions {
@@ -19,13 +19,13 @@ const PNG_WIDTH = 1600;
 const PNG_HEIGHT = 900;
 const TAU = Math.PI * 2;
 
-function triggerDownload(blob: Blob, filename: string): void {
+export function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 export function buildLogoSvgMarkup(
@@ -48,19 +48,23 @@ export function buildLogoSvgMarkup(
   const glyphGroups: string[] = [];
   const nodeCircles: string[] = [];
 
+  const isCustom = isCustomShapeKey(shape);
   for (const g of glyphs) {
     const paths: string[] = [];
     const seen = new Set<string>();
     for (const poly of g.polylines) {
       if (poly.length < 2) continue;
+      const emitNodes = !isCustom && poly.length <= 24;
       const d = poly
         .map(([x, y], idx) => {
           const sx = (cx + x * sc).toFixed(2);
           const sy = (cy + y * sc).toFixed(2);
-          const key = `${sx},${sy}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            nodeCircles.push(`    <circle cx="${sx}" cy="${sy}" r="${nodeR}" />`);
+          if (emitNodes) {
+            const key = `${sx},${sy}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              nodeCircles.push(`    <circle cx="${sx}" cy="${sy}" r="${nodeR}" />`);
+            }
           }
           return `${idx === 0 ? 'M' : 'L'} ${sx} ${sy}`;
         })
@@ -155,7 +159,11 @@ export function exportLogoPng(
     1,
     Math.min(MAX_FOURIER_HARMONICS, Math.round(options.harmonics ?? 144)),
   );
-  const useExactPolys = requestedH >= 96 && key !== 'CAR' && key !== 'CIRCLE';
+  const useExactPolys =
+    requestedH >= 96 &&
+    key !== 'CAR' &&
+    key !== 'CIRCLE' &&
+    getCustomShapeMeta(key)?.isPlanar !== false;
 
   const drawStudioBg = (floorCenter: { x: number; y: number }) => {
     if (transparent) return;

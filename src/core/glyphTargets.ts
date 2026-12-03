@@ -197,6 +197,378 @@ export interface GlyphPolyline {
   readonly polylines: readonly (readonly Pt[])[];
 }
 
+export interface SketchStroke3D {
+  readonly points: readonly Pt3[];
+  readonly camYaw: number;
+  readonly camPitch: number;
+}
+
+export type CustomShapeInput =
+  | {
+      readonly label: string;
+      readonly kind: '2d';
+      readonly polylines: readonly (readonly Pt[])[];
+    }
+  | {
+      readonly label: string;
+      readonly kind: '3d';
+      readonly strokes: readonly SketchStroke3D[];
+    };
+
+export interface CustomShapeHandle {
+  readonly key: string;
+  readonly label: string;
+  readonly isPlanar: boolean;
+}
+
+interface StoredCustomShape {
+  readonly handle: CustomShapeHandle;
+  readonly polylines2D: readonly (readonly Pt[])[];
+  readonly strokes3D?: readonly (readonly Pt3[])[];
+  readonly halfSpanX: number;
+  readonly halfSpanY: number;
+  readonly halfSpanZ: number;
+}
+
+const CUSTOM_PREFIX = '__CUSTOM_';
+const MAX_CUSTOM_SHAPES = 12;
+const MAX_CUSTOM_POLYS = 28;
+const COPLANAR_COS_THRESHOLD = Math.cos(0.08);
+const customShapes = new Map<string, StoredCustomShape>();
+let customSeq = 0;
+
+export function isCustomShapeKey(shape: string): boolean {
+  return shape.trim().toUpperCase().startsWith(CUSTOM_PREFIX);
+}
+
+export function getCustomShapeMeta(shape: string): CustomShapeHandle | null {
+  return customShapes.get(shape.trim().toUpperCase())?.handle ?? null;
+}
+
+export function clearCustomShapes(): void {
+  customShapes.clear();
+  customSeq = 0;
+}
+
+function sanitizeCustomLabel(raw: string, fallback: string): string {
+  const cleaned = raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-ZА-ЯЁ0-9 _-]/g, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, MAX_LOGO_CHARS)
+    .trim();
+  return cleaned || fallback;
+}
+
+function rdp2D(pts: readonly Pt[], eps: number): Pt[] {
+  if (pts.length <= 2) return pts.slice();
+  const a = pts[0]!;
+  const b = pts[pts.length - 1]!;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  let maxDist = -1;
+  let maxIdx = 0;
+  for (let i = 1; i < pts.length - 1; i += 1) {
+    const p = pts[i]!;
+    let dist: number;
+    if (lenSq <= 1e-12) {
+      dist = Math.hypot(p[0] - a[0], p[1] - a[1]);
+    } else {
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq));
+      dist = Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
+    }
+    if (dist > maxDist) {
+      maxDist = dist;
+      maxIdx = i;
+    }
+  }
+  if (maxDist > eps) {
+    const left = rdp2D(pts.slice(0, maxIdx + 1), eps);
+    const right = rdp2D(pts.slice(maxIdx), eps);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [a, b];
+}
+
+function rdp3D(pts: readonly Pt3[], eps: number): Pt3[] {
+  if (pts.length <= 2) return pts.slice();
+  const a = pts[0]!;
+  const b = pts[pts.length - 1]!;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const lenSq = dx * dx + dy * dy + dz * dz;
+  let maxDist = -1;
+  let maxIdx = 0;
+  for (let i = 1; i < pts.length - 1; i += 1) {
+    const p = pts[i]!;
+    let dist: number;
+    if (lenSq <= 1e-12) {
+      dist = Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]);
+    } else {
+      const t = Math.max(
+        0,
+        Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy + (p[2] - a[2]) * dz) / lenSq),
+      );
+      dist = Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t), p[2] - (a[2] + dz * t));
+    }
+    if (dist > maxDist) {
+      maxDist = dist;
+      maxIdx = i;
+    }
+  }
+  if (maxDist > eps) {
+    const left = rdp3D(pts.slice(0, maxIdx + 1), eps);
+    const right = rdp3D(pts.slice(maxIdx), eps);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [a, b];
+}
+
+function orderPolylinesGreedy<T extends readonly (readonly [number, number, ...number[]])[]>(
+  polys: readonly T[],
+): T[] {
+  if (polys.length <= 2) return polys.slice();
+  const used = new Uint8Array(polys.length);
+  const out: T[] = [polys[0]!];
+  used[0] = 1;
+  for (let step = 1; step < polys.length; step += 1) {
+    const prev = out[out.length - 1]!;
+    const tail = prev[prev.length - 1]!;
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < polys.length; i += 1) {
+      if (used[i]) continue;
+      const head = polys[i]![0]!;
+      const d = Math.hypot(head[0] - tail[0], head[1] - tail[1], (head[2] ?? 0) - (tail[2] ?? 0));
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    used[bestIdx] = 1;
+    out.push(polys[bestIdx]!);
+  }
+  return out;
+}
+
+function storeCustomShape(entry: StoredCustomShape): CustomShapeHandle {
+  if (customShapes.size >= MAX_CUSTOM_SHAPES) {
+    const oldest = customShapes.keys().next().value;
+    if (oldest !== undefined) customShapes.delete(oldest);
+  }
+  customShapes.set(entry.handle.key, entry);
+  return entry.handle;
+}
+
+function normalizeAndRegister2D(
+  rawPolys: readonly (readonly Pt[])[],
+  label: string,
+): CustomShapeHandle | null {
+  const valid: Pt[][] = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let totalLen = 0;
+
+  for (const poly of rawPolys) {
+    const clean: Pt[] = [];
+    for (const pt of poly) {
+      if (Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+        clean.push([pt[0], pt[1]]);
+      }
+    }
+    if (clean.length < 2) continue;
+    let pLen = 0;
+    for (let i = 1; i < clean.length; i += 1) {
+      pLen += Math.hypot(clean[i]![0] - clean[i - 1]![0], clean[i]![1] - clean[i - 1]![1]);
+    }
+    if (pLen <= 1e-5) continue;
+    totalLen += pLen;
+    for (const [x, y] of clean) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    valid.push(clean);
+  }
+
+  if (valid.length === 0 || totalLen < 0.04) return null;
+  const spanX = Math.max(1e-4, maxX - minX);
+  const spanY = Math.max(1e-4, maxY - minY);
+  const maxSpan = Math.max(spanX, spanY);
+  if (maxSpan < 1e-4) return null;
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const inv = 1 / maxSpan;
+
+  const ranked = valid
+    .map((poly) => {
+      const norm: Pt[] = poly.map(([x, y]) => [(x - cx) * inv, (y - cy) * inv]);
+      const closed =
+        norm.length > 2 &&
+        Math.hypot(
+          norm[0]![0] - norm[norm.length - 1]![0],
+          norm[0]![1] - norm[norm.length - 1]![1],
+        ) < 0.015;
+      const simplified = closed
+        ? [...rdp2D(norm.slice(0, -1), 0.006), norm[0]!]
+        : rdp2D(norm, 0.006);
+      let len = 0;
+      for (let i = 1; i < simplified.length; i += 1) {
+        len += Math.hypot(
+          simplified[i]![0] - simplified[i - 1]![0],
+          simplified[i]![1] - simplified[i - 1]![1],
+        );
+      }
+      return { poly: simplified, len };
+    })
+    .filter((item) => item.poly.length >= 2 && item.len > 0.005);
+
+  if (ranked.length === 0) return null;
+  ranked.sort((a, b) => b.len - a.len);
+  const capped = ranked.slice(0, MAX_CUSTOM_POLYS).map((item) => item.poly);
+  const ordered = orderPolylinesGreedy(capped);
+
+  const key = `${CUSTOM_PREFIX}${++customSeq}`;
+  const handle: CustomShapeHandle = {
+    key,
+    label: sanitizeCustomLabel(label, 'SVG'),
+    isPlanar: true,
+  };
+  return storeCustomShape({
+    handle,
+    polylines2D: ordered,
+    halfSpanX: Math.max(0.05, spanX * inv * 0.5),
+    halfSpanY: Math.max(0.05, spanY * inv * 0.5),
+    halfSpanZ: 0.155,
+  });
+}
+
+export function registerCustomShape(input: CustomShapeInput): CustomShapeHandle | null {
+  if (input.kind === '2d') {
+    return normalizeAndRegister2D(input.polylines, input.label);
+  }
+
+  const validStrokes: SketchStroke3D[] = [];
+  let totalLen = 0;
+  for (const st of input.strokes) {
+    const pts: Pt3[] = [];
+    for (const p of st.points) {
+      if (Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2])) {
+        pts.push([p[0], p[1], p[2]]);
+      }
+    }
+    if (pts.length < 2) continue;
+    let sLen = 0;
+    for (let i = 1; i < pts.length; i += 1) {
+      sLen += Math.hypot(
+        pts[i]![0] - pts[i - 1]![0],
+        pts[i]![1] - pts[i - 1]![1],
+        pts[i]![2] - pts[i - 1]![2],
+      );
+    }
+    if (sLen <= 1e-4) continue;
+    totalLen += sLen;
+    validStrokes.push({ points: pts, camYaw: st.camYaw, camPitch: st.camPitch });
+  }
+  if (validStrokes.length === 0 || totalLen < 0.04) return null;
+
+  // Check coplanarity via camera forward normal dot product (immune to tilted hero camera)
+  const camNormal = (yaw: number, pitch: number): Pt3 => {
+    const cosP = Math.cos(pitch);
+    return [-Math.sin(yaw) * cosP, Math.sin(pitch), Math.cos(yaw) * cosP];
+  };
+  const n0 = camNormal(validStrokes[0]!.camYaw, validStrokes[0]!.camPitch);
+  let isPlanar = true;
+  for (let i = 1; i < validStrokes.length; i += 1) {
+    const ni = camNormal(validStrokes[i]!.camYaw, validStrokes[i]!.camPitch);
+    const dot = Math.abs(n0[0] * ni[0] + n0[1] * ni[1] + n0[2] * ni[2]);
+    if (dot < COPLANAR_COS_THRESHOLD) {
+      isPlanar = false;
+      break;
+    }
+  }
+
+  if (isPlanar) {
+    const refYaw = validStrokes[0]!.camYaw;
+    const refPitch = validStrokes[0]!.camPitch;
+    const cosY = Math.cos(refYaw);
+    const sinY = Math.sin(refYaw);
+    const cosP = Math.cos(refPitch);
+    const sinP = Math.sin(refPitch);
+    const polys2D: Pt[][] = validStrokes.map((st) =>
+      st.points.map(([x, y, z]): Pt => {
+        const x1 = x * cosY + z * sinY;
+        const z1 = -x * sinY + z * cosY;
+        const y2 = y * cosP - z1 * sinP;
+        return [x1, y2];
+      }),
+    );
+    return normalizeAndRegister2D(polys2D, sanitizeCustomLabel(input.label, 'SKETCH'));
+  }
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const st of validStrokes) {
+    for (const [x, y, z] of st.points) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+  }
+  const spanX = Math.max(1e-4, maxX - minX);
+  const spanY = Math.max(1e-4, maxY - minY);
+  const spanZ = Math.max(1e-4, maxZ - minZ);
+  const maxSpan = Math.max(spanX, spanY, spanZ);
+  if (maxSpan < 1e-4) return null;
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  const inv = 1 / maxSpan;
+
+  const simplified3D = validStrokes
+    .slice(0, MAX_CUSTOM_POLYS)
+    .map((st) =>
+      rdp3D(
+        st.points.map(([x, y, z]): Pt3 => [(x - cx) * inv, (y - cy) * inv, (z - cz) * inv]),
+        0.008,
+      ),
+    )
+    .filter((pts) => pts.length >= 2);
+  if (simplified3D.length === 0) return null;
+
+  const ordered3D = orderPolylinesGreedy(simplified3D);
+  const polys2D: Pt[][] = ordered3D.map((st) => st.map(([x, y]): Pt => [x, y]));
+
+  const key = `${CUSTOM_PREFIX}${++customSeq}`;
+  const handle: CustomShapeHandle = {
+    key,
+    label: sanitizeCustomLabel(input.label, 'SKETCH'),
+    isPlanar: false,
+  };
+  return storeCustomShape({
+    handle,
+    polylines2D: polys2D,
+    strokes3D: ordered3D,
+    halfSpanX: Math.max(0.05, spanX * inv * 0.5),
+    halfSpanY: Math.max(0.05, spanY * inv * 0.5),
+    halfSpanZ: Math.max(0.05, spanZ * inv * 0.5),
+  });
+}
+
 export interface Shape3DPath {
   readonly xs: Float32Array;
   readonly ys: Float32Array;
@@ -407,6 +779,19 @@ export function getShapePolylines(shape: string, aspect: number): readonly Glyph
   }
   if (key === 'CAR') return buildCarPolylines(safeAspect);
   if (key === 'MOX_BROKEN') return buildBrokenMoxPolylines(safeAspect);
+  if (isCustomShapeKey(key)) {
+    const stored = customShapes.get(key);
+    if (stored) {
+      const sc = Math.min((safeAspect * 0.66) / stored.halfSpanX, 0.46 / stored.halfSpanY);
+      return [
+        {
+          glyphIndex: 0,
+          char: stored.handle.label,
+          polylines: stored.polylines2D.map((poly) => poly.map(([x, y]): Pt => [x * sc, y * sc])),
+        },
+      ];
+    }
+  }
   return buildNormalizedWordPolylines(key, safeAspect);
 }
 
@@ -569,32 +954,11 @@ function buildCar3DPath(safeAspect: number, sampleCount: number): Shape3DPath {
   return resampleSegments3D(segs, sampleCount);
 }
 
-export function buildShape3DPath(shape: string, aspect: number, sampleCount = 768): Shape3DPath {
-  const safeAspect = clampAspect(aspect);
-  const key = shape.trim().toUpperCase();
-  const count = Math.max(16, Math.round(sampleCount));
-
-  if (key === 'CIRCLE') {
-    const r = Math.min(0.45, safeAspect * 0.58);
-    const tiltCos = Math.cos(0.36);
-    const tiltSin = Math.sin(0.36);
-    const xs = new Float32Array(count);
-    const ys = new Float32Array(count);
-    const zs = new Float32Array(count);
-    const penUp = new Uint8Array(count);
-    for (let i = 0; i < count; i += 1) {
-      const a = (i / count) * Math.PI * 2;
-      xs[i] = Math.cos(a) * r;
-      ys[i] = Math.sin(a) * r * tiltCos;
-      zs[i] = -Math.sin(a) * r * tiltSin;
-    }
-    return { xs, ys, zs, penUp, count };
-  }
-
-  if (key === 'CAR') return buildCar3DPath(safeAspect, count);
-
-  const glyphs = getShapePolylines(key, safeAspect);
-  const baseDepth = key === 'MOX_BROKEN' ? 0.2 : 0.155;
+function extrudePlanarPolylines3D(
+  glyphs: readonly GlyphPolyline[],
+  baseDepth: number,
+  zShiftForGlyph?: (glyphIndex: number) => number,
+): Seg3D[] {
   const segs: Seg3D[] = [];
   let cursor: Pt3 | null = null;
   let firstPt: Pt3 | null = null;
@@ -621,7 +985,7 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
 
   for (const g of glyphs) {
     // Fixed Z sign: negative zF is closer to camera (scale = focal / (focal + z2))
-    const zShift = key === 'MOX_BROKEN' ? (g.glyphIndex - 1) * 0.12 : 0;
+    const zShift = zShiftForGlyph ? zShiftForGlyph(g.glyphIndex) : 0;
     const zF = -baseDepth + zShift;
     const zB = baseDepth + zShift;
 
@@ -658,7 +1022,84 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
   }
 
   if (firstPt) pushPt(firstPt, true);
+  return segs;
+}
 
+export function buildShape3DPath(shape: string, aspect: number, sampleCount = 768): Shape3DPath {
+  const safeAspect = clampAspect(aspect);
+  const key = shape.trim().toUpperCase();
+  const count = Math.max(16, Math.round(sampleCount));
+
+  if (key === 'CIRCLE') {
+    const r = Math.min(0.45, safeAspect * 0.58);
+    const tiltCos = Math.cos(0.36);
+    const tiltSin = Math.sin(0.36);
+    const xs = new Float32Array(count);
+    const ys = new Float32Array(count);
+    const zs = new Float32Array(count);
+    const penUp = new Uint8Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2;
+      xs[i] = Math.cos(a) * r;
+      ys[i] = Math.sin(a) * r * tiltCos;
+      zs[i] = -Math.sin(a) * r * tiltSin;
+    }
+    return { xs, ys, zs, penUp, count };
+  }
+
+  if (key === 'CAR') return buildCar3DPath(safeAspect, count);
+
+  if (isCustomShapeKey(key)) {
+    const stored = customShapes.get(key);
+    if (stored && !stored.handle.isPlanar && stored.strokes3D) {
+      const sc = Math.min(
+        (safeAspect * 0.66) / stored.halfSpanX,
+        0.46 / stored.halfSpanY,
+        0.44 / stored.halfSpanZ,
+      );
+      const segs: Seg3D[] = [];
+      let cursor: Pt3 | null = null;
+      let firstPt: Pt3 | null = null;
+      const push3D = (p: Pt3, penUp: boolean) => {
+        if (!firstPt) firstPt = p;
+        if (cursor) {
+          const len = Math.hypot(p[0] - cursor[0], p[1] - cursor[1], p[2] - cursor[2]);
+          if (len > 1e-6) {
+            segs.push({
+              x0: cursor[0],
+              y0: cursor[1],
+              z0: cursor[2],
+              x1: p[0],
+              y1: p[1],
+              z1: p[2],
+              weightLen: penUp ? len * 0.44 : len,
+              penUp,
+            });
+          }
+        }
+        cursor = p;
+      };
+      for (const stroke of stored.strokes3D) {
+        if (stroke.length < 2) continue;
+        const s0 = stroke[0]!;
+        push3D([s0[0] * sc, s0[1] * sc, s0[2] * sc], true);
+        for (let i = 1; i < stroke.length; i += 1) {
+          const p = stroke[i]!;
+          push3D([p[0] * sc, p[1] * sc, p[2] * sc], false);
+        }
+      }
+      if (firstPt) push3D(firstPt, true);
+      return resampleSegments3D(segs, count);
+    }
+  }
+
+  const glyphs = getShapePolylines(key, safeAspect);
+  const baseDepth = key === 'MOX_BROKEN' ? 0.2 : 0.155;
+  const segs = extrudePlanarPolylines3D(
+    glyphs,
+    baseDepth,
+    key === 'MOX_BROKEN' ? (idx) => (idx - 1) * 0.12 : undefined,
+  );
   return resampleSegments3D(segs, count);
 }
 

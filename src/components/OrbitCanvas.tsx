@@ -10,10 +10,24 @@ import {
   LOOP_SAMPLES,
   MAX_FOURIER_HARMONICS,
   project3D,
+  unprojectToCameraPlane,
 } from '../core/fourierEngine';
-import { CAR_HALF_BODY_Z } from '../core/glyphTargets';
-import type { Camera3D, FourierEngine, OrbitParams, UnifiedFourierData } from '../core/types';
-import { exportLogoPng, exportLogoSvg } from '../lib/exportLogo';
+import {
+  CAR_HALF_BODY_Z,
+  getCustomShapeMeta,
+  registerCustomShape,
+  type CustomShapeHandle,
+  type SketchStroke3D,
+} from '../core/glyphTargets';
+import type {
+  Camera3D,
+  FourierEngine,
+  OrbitParams,
+  ReelAudioSession,
+  UnifiedFourierData,
+} from '../core/types';
+import { exportLogoPng, exportLogoSvg, triggerDownload } from '../lib/exportLogo';
+import { startCanvasReelCapture, type ReelCaptureHandle } from '../lib/reelRecorder';
 
 export interface OrbitCanvasHandle {
   injectChaos(strength: number): number;
@@ -21,6 +35,11 @@ export interface OrbitCanvasHandle {
   replayDraw(): void;
   exportPng(transparent?: boolean): void;
   exportSvg(): void;
+  startReel(audio: ReelAudioSession | null, filenameBase: string): boolean;
+  cancelReel(): void;
+  undoSketch(): void;
+  clearSketch(): void;
+  commitSketch(): CustomShapeHandle | null;
 }
 
 export interface OrbitCanvasProps {
@@ -30,6 +49,10 @@ export interface OrbitCanvasProps {
   harmonicsOverride?: number | null;
   bloatFps?: number;
   introProgress?: number | null;
+  sketchMode?: boolean;
+  sketchTool?: 'draw' | 'orbit';
+  onSketchStrokeCountChange?: (count: number) => void;
+  onReelStateChange?: (secondsLeft: number | null) => void;
   onRipple?: () => void;
   onMorph?: () => void;
   ref?: Ref<OrbitCanvasHandle>;
@@ -78,11 +101,15 @@ function getHeroCamera(shape: string): { yaw: number; pitch: number; zoom: numbe
   return { yaw: -0.34, pitch: 0.2, zoom: 1.02 };
 }
 
-const exportSlug = (p: OrbitParams): string =>
-  (p.shape || p.mode)
-    .toLowerCase()
-    .replace(/[^a-z0-9а-яё]+/gi, '-')
-    .replace(/^-|-$/g, '') || 'mox';
+const exportSlug = (p: OrbitParams): string => {
+  const raw = (p.shape ? getCustomShapeMeta(p.shape)?.label : null) ?? p.shape ?? p.mode;
+  return (
+    raw
+      .toLowerCase()
+      .replace(/[^a-z0-9а-яё]+/gi, '-')
+      .replace(/^-|-$/g, '') || 'mox'
+  );
+};
 
 const makeRings = (): ShockRing[] =>
   [0, 1, 2].map(() => ({ active: false, r: 0, maxR: 0.95, alpha: 0 }));
@@ -138,6 +165,10 @@ export function OrbitCanvas({
   harmonicsOverride = null,
   bloatFps = 0,
   introProgress = null,
+  sketchMode = false,
+  sketchTool = 'draw',
+  onSketchStrokeCountChange,
+  onReelStateChange,
   onRipple,
   onMorph,
   ref,
@@ -148,14 +179,54 @@ export function OrbitCanvas({
   const harmonicsRef = useRef<number | null>(harmonicsOverride);
   const bloatFpsRef = useRef<number>(bloatFps);
   const introRef = useRef<number | null>(introProgress);
+  const sketchModeRef = useRef<boolean>(sketchMode);
+  const sketchToolRef = useRef<'draw' | 'orbit'>(sketchTool);
   const pausedRef = useRef(isPaused);
   const drawRef = useRef<(() => void) | null>(null);
+  const startLoopRef = useRef<(() => void) | null>(null);
+  const syncSizeRef = useRef<(() => void) | null>(null);
+  const pendingResizeRef = useRef(false);
   const onRippleRef = useRef(onRipple);
   const onMorphRef = useRef(onMorph);
+  const onSketchCountRef = useRef(onSketchStrokeCountChange);
+  const onReelStateRef = useRef(onReelStateChange);
   const reducedRef = useRef(false);
   const sizeRef = useRef({ w: 0, h: 0, dpr: 1 });
   const simClockRef = useRef(0);
   const prevShapeRef = useRef<string>(params.shape?.trim().toUpperCase() || 'MOX');
+
+  const sketchStrokesRef = useRef<SketchStroke3D[]>([]);
+  const activeStrokeRef = useRef<{
+    points: [number, number, number][];
+    camYaw: number;
+    camPitch: number;
+    lastScreenX: number;
+    lastScreenY: number;
+  } | null>(null);
+
+  const reelRef = useRef<{
+    active: boolean;
+    elapsed: number;
+    durationSec: number;
+    lastSecReported: number | null;
+    capture: ReelCaptureHandle | null;
+    filenameBase: string;
+    heroYaw: number;
+    heroPitch: number;
+    heroZoom: number;
+    targetH: number;
+  }>({
+    active: false,
+    elapsed: 0,
+    durationSec: 6.0,
+    lastSecReported: null,
+    capture: null,
+    filenameBase: 'mox',
+    heroYaw: -0.34,
+    heroPitch: 0.2,
+    heroZoom: 1.02,
+    targetH: 144,
+  });
 
   // Critically damped 2nd-order 3D camera + smooth user orbit & cursor field
   const camRef = useRef({
@@ -210,18 +281,38 @@ export function OrbitCanvas({
   const getEngine = () => (engineRef.current ??= createFourierEngine(42));
 
   const getCurrentCamera = (morphActive = false): Camera3D => {
+    const reel = reelRef.current;
+    if (reel.active) {
+      const u = Math.max(0, Math.min(1, reel.elapsed / reel.durationSec));
+      let yaw = reel.heroYaw;
+      let pitch = reel.heroPitch;
+      let zoom = reel.heroZoom;
+      if (u < 0.38) {
+        const b = u / 0.38;
+        const ease = 1 - Math.pow(1 - b, 3);
+        zoom = reel.heroZoom * (0.86 + 0.14 * ease);
+        pitch = reel.heroPitch + (1 - ease) * 0.08;
+      } else if (u < 0.88) {
+        const o = (u - 0.38) / 0.5;
+        const ease = o < 0.5 ? 2 * o * o : 1 - Math.pow(-2 * o + 2, 2) / 2;
+        yaw = reel.heroYaw + ease * TAU;
+        pitch = reel.heroPitch + Math.sin(o * Math.PI) * 0.06;
+      }
+      return { yaw, pitch, focal: FOCAL, zoom };
+    }
+
     const c = camRef.current;
     const t = simClockRef.current;
-    const driftY = reducedRef.current ? 0 : Math.sin(t * 0.34) * 0.2;
-    const driftP = reducedRef.current ? 0 : Math.cos(t * 0.26) * 0.03;
+    const freezeDrift = reducedRef.current || sketchModeRef.current;
+    const driftY = freezeDrift ? 0 : Math.sin(t * 0.34) * 0.2;
+    const driftP = freezeDrift ? 0 : Math.cos(t * 0.26) * 0.03;
     const introP = introRef.current;
     const introZoom = introP !== null ? 0.88 + introP * 0.14 : 1.0;
-    const morphZoom = morphActive && !reducedRef.current ? 1.05 : 1.0;
-    const yaw = c.baseYaw + c.userYaw + driftY + c.hoverYaw;
-    const pitch = Math.max(
-      -1.05,
-      Math.min(1.05, c.basePitch + c.userPitch + driftP + c.hoverPitch),
-    );
+    const morphZoom = morphActive && !freezeDrift ? 1.05 : 1.0;
+    const hoverY = sketchModeRef.current ? 0 : c.hoverYaw;
+    const hoverP = sketchModeRef.current ? 0 : c.hoverPitch;
+    const yaw = c.baseYaw + c.userYaw + driftY + hoverY;
+    const pitch = Math.max(-1.05, Math.min(1.05, c.basePitch + c.userPitch + driftP + hoverP));
     const zoom = Math.max(0.65, Math.min(1.75, c.baseZoom * c.userZoom * introZoom * morphZoom));
     return { yaw, pitch, focal: FOCAL, zoom };
   };
@@ -244,15 +335,47 @@ export function OrbitCanvas({
     onMorphRef.current = onMorph;
   }, [onMorph]);
   useEffect(() => {
+    onSketchCountRef.current = onSketchStrokeCountChange;
+  }, [onSketchStrokeCountChange]);
+  useEffect(() => {
+    onReelStateRef.current = onReelStateChange;
+  }, [onReelStateChange]);
+  useEffect(() => {
     pausedRef.current = isPaused;
   }, [isPaused]);
   useEffect(() => {
     bloatFpsRef.current = bloatFps;
   }, [bloatFps]);
   useEffect(() => {
+    sketchToolRef.current = sketchTool;
+  }, [sketchTool]);
+  useEffect(() => {
+    sketchModeRef.current = sketchMode;
+    if (!sketchMode) {
+      sketchStrokesRef.current = [];
+      activeStrokeRef.current = null;
+      onSketchCountRef.current?.(0);
+    }
+    drawRef.current?.();
+  }, [sketchMode]);
+  useEffect(() => {
     introRef.current = introProgress;
     drawRef.current?.();
   }, [introProgress]);
+
+  const finishReelCleanup = () => {
+    const reel = reelRef.current;
+    reel.active = false;
+    reel.capture = null;
+    reel.lastSecReported = null;
+    onReelStateRef.current?.(null);
+    if (pendingResizeRef.current) {
+      pendingResizeRef.current = false;
+      syncSizeRef.current?.();
+    } else {
+      drawRef.current?.();
+    }
+  };
 
   useImperativeHandle(ref, () => ({
     injectChaos: (s) => {
@@ -302,6 +425,95 @@ export function OrbitCanvas({
     exportSvg: () => {
       const cur = paramsRef.current;
       exportLogoSvg(cur.shape || 'MOX', cur.palette, 1200, 675, `mox-${exportSlug(cur)}.svg`);
+    },
+    startReel: (audio, filenameBase) => {
+      const canvas = canvasRef.current;
+      const reel = reelRef.current;
+      if (!canvas || reel.active) {
+        audio?.stop();
+        return false;
+      }
+      const cur = paramsRef.current;
+      const hero = getHeroCamera(cur.shape || 'MOX');
+      const targetH = Math.max(
+        1,
+        Math.min(MAX_FOURIER_HARMONICS, Math.round(harmonicsRef.current ?? cur.harmonics ?? 144)),
+      );
+      const slug =
+        filenameBase
+          .toLowerCase()
+          .replace(/[^a-z0-9а-яё]+/gi, '-')
+          .replace(/^-|-$/g, '') || exportSlug(cur);
+
+      reel.active = true;
+      reel.elapsed = 0;
+      reel.durationSec = 6.0;
+      reel.lastSecReported = 6;
+      reel.filenameBase = slug;
+      reel.heroYaw = hero.yaw;
+      reel.heroPitch = hero.pitch;
+      reel.heroZoom = hero.zoom;
+      reel.targetH = targetH;
+
+      // Render frame 0 with solid studio background before captureStream pulls its first frame
+      drawRef.current?.();
+
+      const capture = startCanvasReelCapture(canvas, audio, (res) => {
+        if (res) {
+          triggerDownload(res.blob, `mox-${reel.filenameBase}-reel.${res.ext}`);
+        }
+        finishReelCleanup();
+      });
+      if (!capture) {
+        reel.active = false;
+        reel.lastSecReported = null;
+        return false;
+      }
+      reel.capture = capture;
+      onReelStateRef.current?.(6);
+      startLoopRef.current?.();
+      return true;
+    },
+    cancelReel: () => {
+      const reel = reelRef.current;
+      if (!reel.active) return;
+      const cap = reel.capture;
+      reel.active = false;
+      reel.capture = null;
+      reel.lastSecReported = null;
+      onReelStateRef.current?.(null);
+      cap?.abort();
+      if (pendingResizeRef.current) {
+        pendingResizeRef.current = false;
+        syncSizeRef.current?.();
+      }
+    },
+    undoSketch: () => {
+      if (sketchStrokesRef.current.length === 0) return;
+      sketchStrokesRef.current = sketchStrokesRef.current.slice(0, -1);
+      onSketchCountRef.current?.(sketchStrokesRef.current.length);
+      drawRef.current?.();
+    },
+    clearSketch: () => {
+      sketchStrokesRef.current = [];
+      activeStrokeRef.current = null;
+      onSketchCountRef.current?.(0);
+      drawRef.current?.();
+    },
+    commitSketch: () => {
+      const strokes = sketchStrokesRef.current;
+      if (strokes.length === 0) return null;
+      const handle = registerCustomShape({
+        label: 'SKETCH',
+        kind: '3d',
+        strokes,
+      });
+      if (handle) {
+        sketchStrokesRef.current = [];
+        activeStrokeRef.current = null;
+        onSketchCountRef.current?.(0);
+      }
+      return handle;
     },
   }));
 
@@ -389,8 +601,14 @@ export function OrbitCanvas({
       const snap = engine.snapshot();
       const curve = snap.curve;
       const introP = introRef.current;
-      const targetH =
-        introP !== null
+      const reel = reelRef.current;
+      const targetH = reel.active
+        ? Math.round(
+            1 +
+              (reel.targetH - 1) *
+                Math.pow(Math.max(0, Math.min(1, reel.elapsed / (reel.durationSec * 0.38))), 1.9),
+          )
+        : introP !== null
           ? Math.round(1 + 143 * Math.pow(Math.max(0, Math.min(1, introP)), 2.2))
           : Math.round(harmonicsRef.current ?? snap.displayHarmonics);
       const activeH = Math.max(
@@ -507,7 +725,13 @@ export function OrbitCanvas({
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
+      if (reel.active) {
+        // Solid obsidian studio backdrop during MediaRecorder capture (avoids alpha=0 codec artifacts)
+        ctx.fillStyle = '#0b0e14';
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        ctx.clearRect(0, 0, w, h);
+      }
 
       ctx.save();
       if (shakeX !== 0 || shakeY !== 0 || rollRad !== 0) {
@@ -536,7 +760,7 @@ export function OrbitCanvas({
 
       const skipPenUp = activeH >= 7 && !snap.isMorphing;
       const headIdx = Math.floor((((snap.phase % 1) + 1) % 1) * n);
-      const completed = introP !== null || snap.drawProgress >= 0.999;
+      const completed = reel.active || introP !== null || snap.drawProgress >= 0.999;
       const drawnEnd = completed ? n : Math.max(1, Math.floor(snap.drawProgress * n));
 
       // 2. Dark glass studio floor plane: elliptical pool + clean shadow (low N) OR mirrored glass reflection (sculpted 3D)
@@ -1122,6 +1346,79 @@ export function OrbitCanvas({
         ctx.restore();
       }
 
+      if (sketchModeRef.current && !reel.active) {
+        // Soft veil dims background astrolabe so live 3D air-sculpt ink pops clearly
+        ctx.save();
+        ctx.fillStyle = 'rgba(11, 14, 20, 0.78)';
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle 3D origin crosshair on the active camera plane
+        const oProj = project3D(0, 0, 0, cam, cx, cy, sc);
+        ctx.strokeStyle = 'rgba(128, 227, 215, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(oProj.x - 10, oProj.y);
+        ctx.lineTo(oProj.x + 10, oProj.y);
+        ctx.moveTo(oProj.x, oProj.y - 10);
+        ctx.lineTo(oProj.x, oProj.y + 10);
+        ctx.stroke();
+
+        const allStrokes: readonly (readonly (readonly [number, number, number])[])[] = [
+          ...sketchStrokesRef.current.map((s) => s.points),
+          ...(activeStrokeRef.current ? [activeStrokeRef.current.points] : []),
+        ];
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const pts of allStrokes) {
+          if (pts.length < 2) continue;
+          const projected = pts.map((p) => project3D(p[0], p[1], p[2], cam, cx, cy, sc));
+
+          // Soft additive neon glow pass
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = '#80e3d7';
+          ctx.globalAlpha = 0.28;
+          ctx.lineWidth = 8.5;
+          ctx.beginPath();
+          for (let i = 0; i < projected.length; i += 1) {
+            const p = projected[i]!;
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          // Crisp luminous cyan stroke + bright specular core
+          ctx.strokeStyle = '#80e3d7';
+          ctx.globalAlpha = 0.96;
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          for (let i = 0; i < projected.length; i += 1) {
+            const p = projected[i]!;
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle = '#e6fffa';
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (reel.active) {
+        ctx.save();
+        ctx.font = '500 11px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(200, 247, 241, 0.5)';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`SWARM ROOM · 3D FOURIER · N=${activeH}`, w - 24, compact ? h - 12 : h - 74);
+        ctx.restore();
+      }
+
       ctx.restore();
     };
     drawRef.current = () => draw(false);
@@ -1139,13 +1436,18 @@ export function OrbitCanvas({
     canvas.addEventListener('wheel', onWheel, { passive: false });
 
     const syncSize = () => {
+      if (reelRef.current.active) {
+        pendingResizeRef.current = true;
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
-      const w = Math.max(1, Math.floor(rect.width));
-      const h = Math.max(1, Math.floor(rect.height));
+      const w = Math.max(2, Math.floor(rect.width));
+      const h = Math.max(2, Math.floor(rect.height));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       sizeRef.current = { w, h, dpr };
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      // Even physical buffer dimensions required by H.264 avc1 MediaRecorder codecs
+      canvas.width = Math.max(2, Math.round(w * dpr) & ~1);
+      canvas.height = Math.max(2, Math.round(h * dpr) & ~1);
 
       // Cap bloomQ long edge at <= 360px for guaranteed < 0.5ms mobile budget
       const scaleQ = Math.min(0.25, MAX_BLOOM_DIM / Math.max(w, h));
@@ -1164,6 +1466,7 @@ export function OrbitCanvas({
       gradKey = '';
       draw(false);
     };
+    syncSizeRef.current = syncSize;
     const ro = new ResizeObserver(syncSize);
     ro.observe(canvas);
     syncSize();
@@ -1173,13 +1476,14 @@ export function OrbitCanvas({
     let lastBloatRenderTs = 0;
 
     const tick = (ts: number) => {
-      if (!isActive || isPaused || document.hidden) {
+      const reel = reelRef.current;
+      if (!isActive || (!reel.active && isPaused) || document.hidden) {
         rafId = 0;
         return;
       }
 
       // Act 2 Gemini 19 MB Three.js bloat gag: literally throttle to 10-12 FPS!
-      const bloat = bloatFpsRef.current;
+      const bloat = reel.active ? 0 : bloatFpsRef.current;
       if (bloat > 0 && !reducedRef.current) {
         const minFrameMs = 1000 / bloat;
         if (lastBloatRenderTs > 0 && ts - lastBloatRenderTs < minFrameMs) {
@@ -1195,10 +1499,21 @@ export function OrbitCanvas({
       lastTs = ts;
       simClockRef.current += dt;
 
+      if (reel.active) {
+        reel.elapsed += dt;
+        const secLeft = Math.max(1, Math.ceil(reel.durationSec - reel.elapsed));
+        if (secLeft !== reel.lastSecReported) {
+          reel.lastSecReported = secLeft;
+          onReelStateRef.current?.(secLeft);
+        }
+      }
+
       const base = paramsRef.current;
       engine.step(
         dt,
-        reducedRef.current ? { ...base, speedScale: Math.min(base.speedScale, 0.25) } : base,
+        !reel.active && reducedRef.current
+          ? { ...base, speedScale: Math.min(base.speedScale, 0.25) }
+          : base,
       );
 
       // 2nd-order critically damped camera spring (ω = 4.2 rad/s, ζ = 1.0)
@@ -1233,7 +1548,13 @@ export function OrbitCanvas({
       const springK = Math.max(40, Math.min(180, (base.gravity || 1.4) * 75));
       const springDamp = Math.exp(-9.5 * dt);
       const { w, h } = sizeRef.current;
-      const cursorActive = c.pointerActive && !c.dragging && !reducedRef.current && h >= 195;
+      const cursorActive =
+        c.pointerActive &&
+        !c.dragging &&
+        !reducedRef.current &&
+        !sketchModeRef.current &&
+        !reel.active &&
+        h >= 195;
       const radPx = Math.min(w, h) * 0.14;
       const radSq = radPx * radPx;
 
@@ -1294,19 +1615,36 @@ export function OrbitCanvas({
       }
 
       draw(true);
+      if (reel.active && reel.elapsed >= reel.durationSec) {
+        const cap = reel.capture;
+        reel.capture = null;
+        cap?.stop();
+      }
       rafId = requestAnimationFrame(tick);
     };
 
     const start = () => {
-      if (isActive && !isPaused && !document.hidden && rafId === 0) {
+      if (isActive && (!isPaused || reelRef.current.active) && !document.hidden && rafId === 0) {
         lastTs = 0;
         rafId = requestAnimationFrame(tick);
       }
     };
+    startLoopRef.current = start;
+    const reelObj = reelRef.current;
     const onVis = () => {
-      if (document.hidden && rafId !== 0) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
+      if (document.hidden) {
+        if (reelObj.active) {
+          const cap = reelObj.capture;
+          reelObj.active = false;
+          reelObj.capture = null;
+          reelObj.lastSecReported = null;
+          onReelStateRef.current?.(null);
+          cap?.abort();
+        }
+        if (rafId !== 0) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
       } else {
         start();
       }
@@ -1316,6 +1654,16 @@ export function OrbitCanvas({
 
     return () => {
       drawRef.current = null;
+      startLoopRef.current = null;
+      syncSizeRef.current = null;
+      if (reelObj.active) {
+        const cap = reelObj.capture;
+        reelObj.active = false;
+        reelObj.capture = null;
+        reelObj.lastSecReported = null;
+        onReelStateRef.current?.(null);
+        cap?.abort();
+      }
       canvas.removeEventListener('wheel', onWheel);
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVis);
@@ -1323,8 +1671,44 @@ export function OrbitCanvas({
     };
   }, [isActive, isPaused]);
 
+  const getViewportMetrics = () => {
+    const { w, h } = sizeRef.current;
+    const compact = h < 195;
+    return {
+      cx: w * 0.5,
+      cy: compact ? h * 0.46 : h * 0.44,
+      sc: compact ? h * 0.42 : Math.min(h * 0.45, w * 0.34),
+    };
+  };
+
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (reelRef.current.active) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const px = rect ? e.clientX - rect.left : 0;
+    const py = rect ? e.clientY - rect.top : 0;
+
+    if (
+      sketchModeRef.current &&
+      sketchToolRef.current === 'draw' &&
+      e.button !== 2 &&
+      !e.shiftKey &&
+      rect
+    ) {
+      const cam = getCurrentCamera(false);
+      const vp = getViewportMetrics();
+      const pt = unprojectToCameraPlane([px, py], cam, vp);
+      activeStrokeRef.current = {
+        points: [[pt[0], pt[1], pt[2]]],
+        camYaw: cam.yaw,
+        camPitch: cam.pitch,
+        lastScreenX: px,
+        lastScreenY: py,
+      };
+      drawRef.current?.();
+      return;
+    }
+
     const c = camRef.current;
     c.dragging = true;
     c.movedPx = 0;
@@ -1337,10 +1721,26 @@ export function OrbitCanvas({
   const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
     const c = camRef.current;
     c.pointerActive = true;
-    c.pointerX = e.clientX - rect.left;
-    c.pointerY = e.clientY - rect.top;
+    c.pointerX = px;
+    c.pointerY = py;
+
+    if (activeStrokeRef.current) {
+      const st = activeStrokeRef.current;
+      if (Math.hypot(px - st.lastScreenX, py - st.lastScreenY) >= 4) {
+        const cam = getCurrentCamera(false);
+        const vp = getViewportMetrics();
+        const pt = unprojectToCameraPlane([px, py], cam, vp);
+        st.points.push([pt[0], pt[1], pt[2]]);
+        st.lastScreenX = px;
+        st.lastScreenY = py;
+        drawRef.current?.();
+      }
+      return;
+    }
 
     if (c.dragging) {
       const dx = e.clientX - c.lastX;
@@ -1352,8 +1752,8 @@ export function OrbitCanvas({
       c.userPitch = Math.max(-1.05, Math.min(1.05, c.userPitch + dy * 0.0045));
       c.velYaw = dx * 0.03;
       c.velPitch = dy * 0.022;
-      if (pausedRef.current) drawRef.current?.();
-    } else if (!reducedRef.current) {
+      if (pausedRef.current || sketchModeRef.current) drawRef.current?.();
+    } else if (!reducedRef.current && !sketchModeRef.current) {
       const nx = c.pointerX / Math.max(1, rect.width) - 0.5;
       const ny = c.pointerY / Math.max(1, rect.height) - 0.5;
       c.targetHoverYaw = nx * 0.22;
@@ -1362,13 +1762,34 @@ export function OrbitCanvas({
   };
 
   const handlePointerEnd = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (activeStrokeRef.current) {
+      const finished = activeStrokeRef.current;
+      activeStrokeRef.current = null;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      if (finished.points.length >= 2) {
+        sketchStrokesRef.current = [
+          ...sketchStrokesRef.current,
+          {
+            points: finished.points,
+            camYaw: finished.camYaw,
+            camPitch: finished.camPitch,
+          },
+        ];
+        onSketchCountRef.current?.(sketchStrokesRef.current.length);
+      }
+      drawRef.current?.();
+      return;
+    }
+
     const c = camRef.current;
     if (!c.dragging) return;
     c.dragging = false;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (c.movedPx < 6) {
+    if (c.movedPx < 6 && !sketchModeRef.current && !reelRef.current.active) {
       getEngine().pulseAt(0, 0, 0.75);
       spawnRing(0.76);
       // Localized click ripple crater on spring field
@@ -1394,7 +1815,14 @@ export function OrbitCanvas({
       ref={canvasRef}
       aria-label="Интерактивная 3D-астролябия Фурье — потяни для вращения на 360°, колёсико для зума"
       role="img"
-      className="block h-full w-full touch-none select-none cursor-grab active:cursor-grabbing"
+      className={`block h-full w-full touch-none select-none ${
+        sketchMode && sketchTool === 'draw'
+          ? 'cursor-crosshair'
+          : 'cursor-grab active:cursor-grabbing'
+      }`}
+      onContextMenu={(e) => {
+        if (sketchModeRef.current) e.preventDefault();
+      }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}

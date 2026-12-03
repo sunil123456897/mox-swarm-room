@@ -6,6 +6,7 @@ export interface StageHeaderProps {
   cue: StageCue;
   deepLinkActive: boolean;
   customWord: string;
+  stageLabel?: string;
   mobileExpanded: boolean;
   introActive?: boolean;
 }
@@ -24,10 +25,12 @@ export function StageHeader({
   cue,
   deepLinkActive,
   customWord,
+  stageLabel,
   mobileExpanded,
   introActive = false,
 }: StageHeaderProps) {
   const isSlop = build.theme === 'slop' && !deepLinkActive;
+  const resolvedLabel = stageLabel?.trim() || normalizeLogoText(customWord);
   const showSubtitle =
     !introActive &&
     !deepLinkActive &&
@@ -44,7 +47,7 @@ export function StageHeader({
                 : 'truncate font-display text-sm font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-lg lg:whitespace-normal lg:text-xl'
             }
           >
-            {deepLinkActive ? `SWARM STUDIO · ${normalizeLogoText(customWord)}` : build.headline}
+            {deepLinkActive ? `SWARM STUDIO · ${resolvedLabel}` : build.headline}
           </h2>
         </div>
 

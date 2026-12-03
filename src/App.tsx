@@ -508,6 +508,10 @@ export default function App() {
             introProgress={introProgress}
             onSkipIntro={() => setIntroProgress(null)}
             onExitDeepLink={handleExitDeepLink}
+            onActivateCustomSandbox={() => setDeepLinkActive(true)}
+            onPrepareReelAudio={(sec) =>
+              (audioRef.current ??= createAudioSynth()).startReelAudio?.(sec) ?? null
+            }
             onSandboxSync={handleSandboxSync}
             onOpenProofs={handleOpenProofs}
             onSandboxWord={(word) => rawDispatch({ type: 'SANDBOX_WORD_REACT', word })}

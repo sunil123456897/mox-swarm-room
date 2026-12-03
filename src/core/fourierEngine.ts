@@ -486,6 +486,40 @@ export function project3D(
   };
 }
 
+/**
+ * Exact orthonormal inverse of project3D onto the camera-facing plane z2 = 0
+ * passing through the world origin (used by 3D air-sculpt sketching).
+ */
+export function unprojectToCameraPlane(
+  screen: readonly [number, number],
+  cam: Camera3D,
+  viewport: { readonly cx: number; readonly cy: number; readonly sc: number },
+): readonly [number, number, number] {
+  const zoom = cam.zoom !== undefined && Number.isFinite(cam.zoom) ? cam.zoom : 1;
+  const denom = Math.max(1e-4, zoom * viewport.sc);
+  const x1 = (screen[0] - viewport.cx) / denom;
+  const y2 = (screen[1] - viewport.cy) / denom;
+
+  const cosY = Math.cos(cam.yaw);
+  const sinY = Math.sin(cam.yaw);
+  const cosP = Math.cos(cam.pitch);
+  const sinP = Math.sin(cam.pitch);
+
+  const y = y2 * cosP;
+  const z1 = -y2 * sinP;
+  let x = x1 * cosY - z1 * sinY;
+  let z = x1 * sinY + z1 * cosY;
+
+  const r = Math.hypot(x, y, z);
+  if (r > 2.5) {
+    const k = 2.5 / r;
+    x *= k;
+    z *= k;
+    return [x, y * k, z];
+  }
+  return [x, y, z];
+}
+
 export function createFourierEngine(seed = 42): FourierEngine {
   const rng = mulberry32(seed);
   const cache = new Map<string, UnifiedFourierData>();

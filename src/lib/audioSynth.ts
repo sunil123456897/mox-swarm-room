@@ -1,4 +1,4 @@
-import type { AudioCue, AudioSynth } from '../core/types';
+import type { AudioCue, AudioSynth, ReelAudioSession } from '../core/types';
 
 const MASTER_GAIN = 0.22;
 const CLIP_CEILING = 0.885;
@@ -32,28 +32,40 @@ function setParamSmooth(param: AudioParam, value: number, atTime: number, tau = 
 export function createAudioSynth(): AudioSynth {
   let enabled = false;
   let ctx: AudioContext | null = null;
-  let master: GainNode | null = null;
+  let synthBus: GainNode | null = null;
+  let shaperNode: WaveShaperNode | null = null;
+  let speakerGain: GainNode | null = null;
+  let recordGain: GainNode | null = null;
+  let mediaDest: MediaStreamAudioDestinationNode | null = null;
+  const activeReelStops = new Set<() => void>();
   let snapIdx = 0;
   let lastScrubMs = 0;
 
   function ensureContext(): boolean {
-    if (ctx && master) return true;
+    if (ctx && synthBus && shaperNode && speakerGain) return true;
     const Ctor = getAudioContextCtor();
     if (!Ctor) return false;
     try {
       ctx = new Ctor();
-      master = ctx.createGain();
-      const shaper = ctx.createWaveShaper();
-      shaper.curve = createSoftClipCurve();
-      shaper.oversample = '2x';
-      master.gain.setValueAtTime(0.0001, ctx.currentTime);
-      setParamSmooth(master.gain, MASTER_GAIN, ctx.currentTime, 0.015);
-      master.connect(shaper);
-      shaper.connect(ctx.destination);
+      synthBus = ctx.createGain();
+      synthBus.gain.setValueAtTime(1.0, ctx.currentTime);
+      shaperNode = ctx.createWaveShaper();
+      shaperNode.curve = createSoftClipCurve();
+      shaperNode.oversample = '2x';
+      speakerGain = ctx.createGain();
+      speakerGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      if (enabled) {
+        setParamSmooth(speakerGain.gain, MASTER_GAIN, ctx.currentTime, 0.015);
+      }
+      synthBus.connect(shaperNode);
+      shaperNode.connect(speakerGain);
+      speakerGain.connect(ctx.destination);
       return true;
     } catch {
       ctx = null;
-      master = null;
+      synthBus = null;
+      shaperNode = null;
+      speakerGain = null;
       return false;
     }
   }
@@ -66,8 +78,9 @@ export function createAudioSynth(): AudioSynth {
     dur: number,
     gain: number,
     lpfCutoffHz?: number,
+    trackOsc?: OscillatorNode[],
   ): void {
-    if (!ctx || !master) return;
+    if (!ctx || !synthBus) return;
     const t = ctx.currentTime + offset;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
@@ -75,17 +88,17 @@ export function createAudioSynth(): AudioSynth {
     osc.frequency.setValueAtTime(Math.max(20, f0), t);
     if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain, t + Math.min(0.015, dur * 0.25));
+    env.gain.linearRampToValueAtTime(gain, t + Math.min(0.025, dur * 0.25));
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
     if (lpfCutoffHz !== undefined) {
       const lpf = ctx.createBiquadFilter();
       lpf.type = 'lowpass';
-      lpf.Q.setValueAtTime(2.4, t);
+      lpf.Q.setValueAtTime(2.2, t);
       lpf.frequency.setValueAtTime(Math.max(180, Math.min(12000, lpfCutoffHz)), t);
       osc.connect(lpf);
       lpf.connect(env);
-      env.connect(master);
+      env.connect(synthBus);
       osc.onended = () => {
         osc.disconnect();
         lpf.disconnect();
@@ -93,7 +106,7 @@ export function createAudioSynth(): AudioSynth {
       };
     } else {
       osc.connect(env);
-      env.connect(master);
+      env.connect(synthBus);
       osc.onended = () => {
         osc.disconnect();
         env.disconnect();
@@ -102,34 +115,110 @@ export function createAudioSynth(): AudioSynth {
 
     osc.start(t);
     osc.stop(t + dur + 0.02);
+    trackOsc?.push(osc);
   }
 
   function setEnabled(next: boolean): boolean {
     if (!next) {
       enabled = false;
-      if (ctx && master) {
-        setParamSmooth(master.gain, 0.0001, ctx.currentTime, 0.012);
+      if (ctx && speakerGain) {
+        setParamSmooth(speakerGain.gain, 0.0001, ctx.currentTime, 0.012);
         const closingCtx = ctx;
         window.setTimeout(() => {
-          if (!enabled && closingCtx.state === 'running') {
+          if (!enabled && activeReelStops.size === 0 && closingCtx.state === 'running') {
             void closingCtx.suspend().catch(() => undefined);
           }
         }, 55);
       }
       return false;
     }
-    if (!ensureContext() || !ctx || !master) {
+    if (!ensureContext() || !ctx || !speakerGain) {
       enabled = false;
       return false;
     }
-    setParamSmooth(master.gain, MASTER_GAIN, ctx.currentTime, 0.015);
+    setParamSmooth(speakerGain.gain, MASTER_GAIN, ctx.currentTime, 0.015);
     void ctx.resume().catch(() => undefined);
     enabled = true;
     return true;
   }
 
+  function startReelAudio(durationSec = 6): ReelAudioSession | null {
+    if (!ensureContext() || !ctx || !shaperNode || !speakerGain) return null;
+    if (typeof ctx.createMediaStreamDestination !== 'function') return null;
+
+    if (!mediaDest || !recordGain) {
+      try {
+        recordGain = ctx.createGain();
+        recordGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        mediaDest = ctx.createMediaStreamDestination();
+        shaperNode.connect(recordGain);
+        recordGain.connect(mediaDest);
+      } catch {
+        recordGain = null;
+        mediaDest = null;
+        return null;
+      }
+    }
+
+    void ctx.resume().catch(() => undefined);
+    setParamSmooth(recordGain.gain, MASTER_GAIN, ctx.currentTime, 0.02);
+    setParamSmooth(speakerGain.gain, enabled ? MASTER_GAIN : 0.0001, ctx.currentTime, 0.015);
+
+    const dur = Math.max(2, Math.min(12, durationSec));
+    const oscs: OscillatorNode[] = [];
+
+    // 0..2.3s: Rising D-Lydian harmonic birth synced with N: 1 -> 144
+    const riseNotes = [146.83, 220.0, 293.66, 369.99, 440.0, 554.37, 587.33];
+    riseNotes.forEach((freq, idx) => {
+      const start = idx * 0.3;
+      const cutoff = 420 + idx * 520;
+      tone('sine', freq, freq * 1.003, start, 0.72, 0.14, cutoff, oscs);
+      tone('triangle', freq * 2, freq * 2, start + 0.03, 0.48, 0.055, cutoff * 1.3, oscs);
+    });
+
+    // 2.2..5.3s: Warm floating D-Lydian studio showcase pad
+    const padStart = Math.min(2.2, dur * 0.36);
+    const padDur = Math.max(1.2, dur - padStart - 0.75);
+    tone('sine', 146.83, 146.83, padStart, padDur, 0.16, 1100, oscs);
+    tone('triangle', 293.66, 295.0, padStart + 0.06, padDur, 0.09, 1800, oscs);
+    tone('sine', 369.99, 369.99, padStart + 0.14, padDur * 0.92, 0.075, 2400, oscs);
+    tone('sine', 554.37, 587.33, padStart + 0.25, padDur * 0.85, 0.055, 3400, oscs);
+
+    // Final resolve shimmer with clean exponential fade-out before clip end
+    const finStart = Math.max(padStart + 0.5, dur - 1.05);
+    const finDur = Math.max(0.4, dur - finStart - 0.05);
+    tone('sine', 293.66, 293.66, finStart, finDur, 0.13, 2200, oscs);
+    tone('sine', 440.0, 440.0, finStart + 0.05, finDur - 0.05, 0.1, 2800, oscs);
+    tone('sine', 587.33, 587.33, finStart + 0.1, finDur - 0.1, 0.08, 3600, oscs);
+
+    let stopped = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      activeReelStops.delete(stop);
+      for (const osc of oscs) {
+        try {
+          osc.stop();
+        } catch {
+          /* already stopped */
+        }
+      }
+      if (ctx && recordGain && activeReelStops.size === 0) {
+        setParamSmooth(recordGain.gain, 0.0001, ctx.currentTime, 0.015);
+        const closingCtx = ctx;
+        window.setTimeout(() => {
+          if (!enabled && activeReelStops.size === 0 && closingCtx.state === 'running') {
+            void closingCtx.suspend().catch(() => undefined);
+          }
+        }, 65);
+      }
+    };
+    activeReelStops.add(stop);
+    return { stream: mediaDest.stream, stop };
+  }
+
   function playHarmonicScrub(n: number, maxN: number): void {
-    if (!enabled || !ctx || !master) return;
+    if (!enabled || !ctx || !synthBus) return;
     const now = performance.now();
     if (now - lastScrubMs < 45) return;
     lastScrubMs = now;
@@ -155,7 +244,7 @@ export function createAudioSynth(): AudioSynth {
   }
 
   function play(cue: AudioCue, intensity = 1, variant?: string): void {
-    if (!enabled || !ctx || !master) return;
+    if (!enabled || !ctx || !synthBus) return;
     const lv = Math.max(0.25, Math.min(1.4, Number.isFinite(intensity) ? intensity : 1));
     if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
 
@@ -221,11 +310,17 @@ export function createAudioSynth(): AudioSynth {
 
   function dispose(): void {
     enabled = false;
+    for (const stop of Array.from(activeReelStops)) stop();
+    activeReelStops.clear();
     const closing = ctx;
     ctx = null;
-    master = null;
+    synthBus = null;
+    shaperNode = null;
+    speakerGain = null;
+    recordGain = null;
+    mediaDest = null;
     if (closing) void closing.close().catch(() => undefined);
   }
 
-  return { setEnabled, play, playHarmonicScrub, dispose };
+  return { setEnabled, play, playHarmonicScrub, startReelAudio, dispose };
 }
