@@ -426,6 +426,7 @@ export function computeShapeFourier3D(shape: string, aspect: number): UnifiedFou
     sampleYs: path.ys,
     sampleZs: path.zs,
     penUp: path.penUp,
+    faceTwin: path.faceTwin,
     terms,
   };
 }
@@ -640,6 +641,7 @@ export function createFourierEngine(seed = 42): FourierEngine {
       sampleYs: target.sampleYs,
       sampleZs: target.sampleZs,
       penUp: target.penUp,
+      faceTwin: target.faceTwin,
       terms,
     };
   }

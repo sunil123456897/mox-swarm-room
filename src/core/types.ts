@@ -181,6 +181,7 @@ export interface UnifiedFourierData {
   readonly sampleYs: Float32Array;
   readonly sampleZs: Float32Array;
   readonly penUp: Uint8Array;
+  readonly faceTwin: Int32Array;
   readonly terms: readonly FourierTerm3D[];
 }
 

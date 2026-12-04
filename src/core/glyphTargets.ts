@@ -574,6 +574,7 @@ export interface Shape3DPath {
   readonly ys: Float32Array;
   readonly zs: Float32Array;
   readonly penUp: Uint8Array;
+  readonly faceTwin: Int32Array;
   readonly count: number;
 }
 
@@ -804,6 +805,10 @@ interface Seg3D {
   readonly z1: number;
   readonly weightLen: number;
   readonly penUp: boolean;
+  readonly pairGroup?: number;
+  readonly faceSign?: -1 | 1;
+  readonly u0?: number;
+  readonly u1?: number;
 }
 
 function resampleSegments3D(segs: readonly Seg3D[], sampleCount: number): Shape3DPath {
@@ -812,11 +817,12 @@ function resampleSegments3D(segs: readonly Seg3D[], sampleCount: number): Shape3
   const ys = new Float32Array(count);
   const zs = new Float32Array(count);
   const penUp = new Uint8Array(count);
+  const faceTwin = new Int32Array(count).fill(-1);
 
   let totalWeight = 0;
   for (const s of segs) totalWeight += s.weightLen;
   if (segs.length === 0 || totalWeight <= 1e-6) {
-    return { xs, ys, zs, penUp, count };
+    return { xs, ys, zs, penUp, faceTwin, count };
   }
 
   // Precompute C1 Cubic Hermite tangents for penUp bridges so velocity matches adjacent solid strokes
@@ -846,6 +852,11 @@ function resampleSegments3D(segs: readonly Seg3D[], sampleCount: number): Shape3
     }
   }
 
+  const sampleGroup = new Int32Array(count).fill(-1);
+  const sampleFace = new Int8Array(count);
+  const sampleU = new Float32Array(count);
+  let hasPairedGroups = false;
+
   let segIdx = 0;
   let acc = 0;
   for (let i = 0; i < count; i += 1) {
@@ -872,9 +883,60 @@ function resampleSegments3D(segs: readonly Seg3D[], sampleCount: number): Shape3
       ys[i] = seg.y0 + (seg.y1 - seg.y0) * u;
       zs[i] = seg.z0 + (seg.z1 - seg.z0) * u;
       penUp[i] = 0;
+      if (seg.pairGroup !== undefined && seg.pairGroup >= 0 && seg.faceSign !== undefined) {
+        sampleGroup[i] = seg.pairGroup;
+        sampleFace[i] = seg.faceSign;
+        sampleU[i] = (seg.u0 ?? 0) + ((seg.u1 ?? 0) - (seg.u0 ?? 0)) * u;
+        hasPairedGroups = true;
+      }
     }
   }
-  return { xs, ys, zs, penUp, count };
+
+  if (hasPairedGroups) {
+    const groups = new Map<number, { front: number[]; back: number[] }>();
+    for (let i = 0; i < count; i += 1) {
+      const grp = sampleGroup[i]!;
+      if (grp < 0) continue;
+      let bucket = groups.get(grp);
+      if (!bucket) {
+        bucket = { front: [], back: [] };
+        groups.set(grp, bucket);
+      }
+      if (sampleFace[i]! < 0) bucket.front.push(i);
+      else bucket.back.push(i);
+    }
+    for (const { front, back } of groups.values()) {
+      if (front.length === 0 || back.length === 0) continue;
+      for (const fi of front) {
+        const fu = sampleU[fi]!;
+        let bestBi = -1;
+        let bestDiff = Infinity;
+        for (const bi of back) {
+          const d = Math.abs(sampleU[bi]! - fu);
+          if (d < bestDiff) {
+            bestDiff = d;
+            bestBi = bi;
+          }
+        }
+        if (bestBi >= 0) faceTwin[fi] = bestBi;
+      }
+      for (const bi of back) {
+        const bu = sampleU[bi]!;
+        let bestFi = -1;
+        let bestDiff = Infinity;
+        for (const fi of front) {
+          const d = Math.abs(sampleU[fi]! - bu);
+          if (d < bestDiff) {
+            bestDiff = d;
+            bestFi = fi;
+          }
+        }
+        if (bestFi >= 0) faceTwin[bi] = bestFi;
+      }
+    }
+  }
+
+  return { xs, ys, zs, penUp, faceTwin, count };
 }
 
 function buildCar3DPath(safeAspect: number, sampleCount: number): Shape3DPath {
@@ -962,8 +1024,16 @@ function extrudePlanarPolylines3D(
   const segs: Seg3D[] = [];
   let cursor: Pt3 | null = null;
   let firstPt: Pt3 | null = null;
+  let pairSeq = 0;
 
-  const pushPt = (p: Pt3, penUp: boolean) => {
+  const pushPt = (
+    p: Pt3,
+    penUp: boolean,
+    pairGroup = -1,
+    faceSign: -1 | 1 = -1,
+    u0 = 0,
+    u1 = 0,
+  ) => {
     if (!firstPt) firstPt = p;
     if (cursor) {
       const len = Math.hypot(p[0] - cursor[0], p[1] - cursor[1], p[2] - cursor[2]);
@@ -977,6 +1047,10 @@ function extrudePlanarPolylines3D(
           z1: p[2],
           weightLen: penUp ? len * 0.44 : len,
           penUp,
+          pairGroup,
+          faceSign,
+          u0,
+          u1,
         });
       }
     }
@@ -994,12 +1068,21 @@ function extrudePlanarPolylines3D(
       const start = poly[0]!;
       const end = poly[poly.length - 1]!;
       const isClosed = Math.hypot(start[0] - end[0], start[1] - end[1]) < 1e-3;
+      const grp = pairSeq++;
+
+      // Cumulative arc length along the 2D polyline for exact front<->back twin matching
+      const cumU = new Float32Array(poly.length);
+      for (let i = 1; i < poly.length; i += 1) {
+        const a = poly[i - 1]!;
+        const b = poly[i]!;
+        cumU[i] = cumU[i - 1]! + Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
 
       // 1. Complete front face
       pushPt([start[0], start[1], zF], true);
       for (let i = 1; i < poly.length; i += 1) {
         const p = poly[i]!;
-        pushPt([p[0], p[1], zF], false);
+        pushPt([p[0], p[1], zF], false, grp, -1, cumU[i - 1]!, cumU[i]!);
       }
 
       if (isClosed) {
@@ -1007,14 +1090,14 @@ function extrudePlanarPolylines3D(
         pushPt([start[0], start[1], zB], true);
         for (let i = 1; i < poly.length; i += 1) {
           const p = poly[i]!;
-          pushPt([p[0], p[1], zB], false);
+          pushPt([p[0], p[1], zB], false, grp, 1, cumU[i - 1]!, cumU[i]!);
         }
       } else {
         // 2. Open strokes: ribbon loop (end Z-strut -> back reverse -> start Z-strut)
         pushPt([end[0], end[1], zB], false);
         for (let i = poly.length - 2; i >= 0; i -= 1) {
           const p = poly[i]!;
-          pushPt([p[0], p[1], zB], false);
+          pushPt([p[0], p[1], zB], false, grp, 1, cumU[i + 1]!, cumU[i]!);
         }
         pushPt([start[0], start[1], zF], false);
       }
@@ -1038,13 +1121,14 @@ export function buildShape3DPath(shape: string, aspect: number, sampleCount = 76
     const ys = new Float32Array(count);
     const zs = new Float32Array(count);
     const penUp = new Uint8Array(count);
+    const faceTwin = new Int32Array(count).fill(-1);
     for (let i = 0; i < count; i += 1) {
       const a = (i / count) * Math.PI * 2;
       xs[i] = Math.cos(a) * r;
       ys[i] = Math.sin(a) * r * tiltCos;
       zs[i] = -Math.sin(a) * r * tiltSin;
     }
-    return { xs, ys, zs, penUp, count };
+    return { xs, ys, zs, penUp, faceTwin, count };
   }
 
   if (key === 'CAR') return buildCar3DPath(safeAspect, count);

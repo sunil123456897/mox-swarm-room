@@ -8,6 +8,13 @@ import {
 } from '../core/fourierEngine';
 import { getCustomShapeMeta, getShapePolylines, isCustomShapeKey } from '../core/glyphTargets';
 import type { Camera3D } from '../core/types';
+import {
+  collectExactPolyGlassWalls,
+  collectReconstructedGlassWalls,
+  computeGlassWallFade,
+  createGlassWallWorkspace,
+  renderGlassWalls,
+} from './glassExtrusion';
 
 export interface ExportPng3DOptions {
   readonly yaw?: number;
@@ -267,6 +274,13 @@ export function exportLogoPng(
 
     const backDepth = computeDepthModulation(1, 0, 1);
     const frontDepth = computeDepthModulation(0, 0, 1);
+    const glassFade = computeGlassWallFade(requestedH, false, 1, 0, key !== 'MOX_BROKEN');
+
+    if (glassFade > 0.01) {
+      const ws = createGlassWallWorkspace(1024);
+      collectExactPolyGlassWalls(ws, glyphs, baseDepth, cam, cx, cy, sc);
+      renderGlassWalls(ctx, ws, palette, glassFade, 1.05);
+    }
 
     // Back 3D plane (depth-dimmed matching OrbitCanvas DEPTH_ALPHA_BACK / DEPTH_WIDTH_BACK)
     ctx.save();
@@ -374,6 +388,13 @@ export function exportLogoPng(
     }
     ctx.stroke();
     ctx.restore();
+  }
+
+  const glassFade = computeGlassWallFade(harmonics, false, 1, 0, key !== 'MOX_BROKEN');
+  if (glassFade > 0.01) {
+    const ws = createGlassWallWorkspace(n);
+    collectReconstructedGlassWalls(ws, px, py, pz, xs, ys, curve);
+    renderGlassWalls(ctx, ws, palette, glassFade, 1.2);
   }
 
   const bands = 8;

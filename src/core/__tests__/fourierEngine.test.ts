@@ -15,12 +15,18 @@ import {
 } from '../fourierEngine';
 import {
   clearCustomShapes,
+  buildShape3DPath,
   getCustomShapeMeta,
   getShapePolylines,
   isCustomShapeKey,
   normalizeLogoText,
   registerCustomShape,
 } from '../glyphTargets';
+import {
+  collectReconstructedGlassWalls,
+  computeGlassWallFade,
+  createGlassWallWorkspace,
+} from '../../lib/glassExtrusion';
 import { deriveBuildState, INITIAL_METRICS } from '../simReducer';
 import type { Camera3D } from '../types';
 
@@ -441,5 +447,77 @@ describe('fourierEngine 3D circular astrolabe & phase-aligned morph', () => {
     });
     expect(xRanges[0]![1]).toBeLessThan(xRanges[1]![0]);
     expect(xRanges[1]![1]).toBeLessThan(xRanges[2]![0]);
+  });
+
+  it('populates symmetric faceTwin for planar MOX / ИВАН and leaves CAR, CIRCLE & 3D air-sculpt unpaired (-1)', () => {
+    const moxPath = buildShape3DPath('MOX', 1.5, 768);
+    expect(moxPath.faceTwin.length).toBe(768);
+
+    let paired = 0;
+    let maxMirrorErr = 0;
+    for (let i = 0; i < moxPath.count; i += 1) {
+      const j = moxPath.faceTwin[i]!;
+      if (j < 0) continue;
+      expect(moxPath.penUp[i]).toBe(0);
+      expect(moxPath.penUp[j]).toBe(0);
+      const errXY = Math.hypot(moxPath.xs[i]! - moxPath.xs[j]!, moxPath.ys[i]! - moxPath.ys[j]!);
+      if (errXY > maxMirrorErr) maxMirrorErr = errXY;
+      expect(Math.abs(moxPath.zs[i]! + moxPath.zs[j]!)).toBeLessThan(1e-4);
+      paired += 1;
+    }
+    expect(paired).toBeGreaterThan(400);
+    expect(maxMirrorErr).toBeLessThan(0.05);
+
+    // Open-stroke Cyrillic ribbon yields paired twins too without spanning Z-struts
+    const ivanPath = buildShape3DPath('ИВАН', 1.5, 768);
+    let ivanPaired = 0;
+    for (let i = 0; i < ivanPath.count; i += 1) {
+      const j = ivanPath.faceTwin[i]!;
+      if (j < 0) continue;
+      expect(Math.abs(ivanPath.zs[i]! + ivanPath.zs[j]!)).toBeLessThan(1e-4);
+      ivanPaired += 1;
+    }
+    expect(ivanPaired).toBeGreaterThan(250);
+
+    // Unpaired non-planar shapes strictly have all faceTwin = -1
+    for (const shape of ['CAR', 'CIRCLE'] as const) {
+      const p = buildShape3DPath(shape, 1.5, 768);
+      for (let i = 0; i < p.count; i += 1) {
+        expect(p.faceTwin[i]).toBe(-1);
+      }
+    }
+
+    // Fading & wall collection invariants: N <= 48 -> 0, mid-morph -> 0, high chaos -> 0, CAR -> 0 quads
+    expect(computeGlassWallFade(48, false, 1, 0, true)).toBe(0);
+    expect(computeGlassWallFade(512, true, 0.5, 0, true)).toBe(0);
+    expect(computeGlassWallFade(512, false, 1, 0.5, true)).toBe(0);
+    expect(computeGlassWallFade(512, false, 1, 0, true)).toBe(1);
+
+    const moxCurve = computeShapeFourier3D('MOX', 1.5);
+    const carCurve = computeShapeFourier3D('CAR', 1.5);
+    const ws = createGlassWallWorkspace(LOOP_SAMPLES);
+    const xs = new Float32Array(LOOP_SAMPLES);
+    const ys = new Float32Array(LOOP_SAMPLES);
+    const zs = new Float32Array(LOOP_SAMPLES);
+    const px = new Float32Array(LOOP_SAMPLES);
+    const py = new Float32Array(LOOP_SAMPLES);
+    const pz = new Float32Array(LOOP_SAMPLES);
+    const cam: Camera3D = { yaw: -0.34, pitch: 0.2, focal: 3.6, zoom: 1.02 };
+
+    evalFourierCurveBuffers3D(moxCurve, MAX_FOURIER_HARMONICS, 0, xs, ys, zs);
+    for (let i = 0; i < LOOP_SAMPLES; i += 1) {
+      const p = project3D(xs[i]!, ys[i]!, zs[i]!, cam, 500, 400, 300);
+      px[i] = p.x;
+      py[i] = p.y;
+      pz[i] = p.z;
+    }
+    collectReconstructedGlassWalls(ws, px, py, pz, xs, ys, moxCurve);
+    expect(ws.quadCount).toBeGreaterThan(80);
+    expect(ws.ribCount).toBeGreaterThan(10);
+
+    evalFourierCurveBuffers3D(carCurve, MAX_FOURIER_HARMONICS, 0, xs, ys, zs);
+    collectReconstructedGlassWalls(ws, px, py, pz, xs, ys, carCurve);
+    expect(ws.quadCount).toBe(0);
+    expect(ws.ribCount).toBe(0);
   });
 });

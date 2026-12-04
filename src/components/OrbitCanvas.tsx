@@ -29,6 +29,12 @@ import type {
   UnifiedFourierData,
 } from '../core/types';
 import { exportLogoPng, exportLogoSvg, triggerDownload } from '../lib/exportLogo';
+import {
+  collectReconstructedGlassWalls,
+  computeGlassWallFade,
+  createGlassWallWorkspace,
+  renderGlassWalls,
+} from '../lib/glassExtrusion';
 import { startCanvasReelCapture, type ReelCaptureHandle } from '../lib/reelRecorder';
 
 export interface OrbitCanvasHandle {
@@ -600,6 +606,7 @@ export function OrbitCanvas({
     const localTBuf = new Float32Array(LOOP_SAMPLES);
     const segBinHead = new Int16Array(8 * LOCAL_DEPTH_BANDS);
     const segBinNext = new Int16Array(LOOP_SAMPLES + 1);
+    const glassWs = createGlassWallWorkspace(LOOP_SAMPLES);
 
     // Preallocated dual-buffer HDR bloom offscreen canvases (zero per-frame alloc)
     const bloomQ = document.createElement('canvas');
@@ -947,6 +954,19 @@ export function OrbitCanvas({
         armPz.push(p.z);
       }
       const tipProj = project3D(wx, wy, wz, cam, cx, cy, sc);
+
+      // 3.5. Glass extrusion side walls from reconstructed xsBuf/ysBuf/zsBuf (honest N, smooth fade on N/morph/chaos)
+      const glassFade = computeGlassWallFade(
+        activeH,
+        snap.isMorphing,
+        snap.morphProgress,
+        snap.chaosEnergy,
+        !compact && completed && !isSlop,
+      );
+      if (glassFade > 0.01) {
+        collectReconstructedGlassWalls(glassWs, pxBuf, pyBuf, pzBuf, xsBuf, ysBuf, curve);
+        renderGlassWalls(ctx, glassWs, cur.palette, glassFade);
+      }
 
       // 4. 8-Bucket Painter's Z-Sort (curve + front/back split 3D gimbal rings + articulated arm)
       const numBuckets = compact ? 4 : 8;
