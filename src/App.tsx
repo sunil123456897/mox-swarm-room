@@ -50,10 +50,10 @@ function parseDeepLink(): DeepLinkInit {
       word: rawWord ? normalizeLogoText(rawWord) : 'MOX',
       harmonics: Number.isFinite(parsedN)
         ? Math.max(1, Math.min(MAX_FOURIER_HARMONICS, parsedN))
-        : 144,
+        : MAX_FOURIER_HARMONICS,
     };
   } catch {
-    return { active: false, word: 'MOX', harmonics: 144 };
+    return { active: false, word: 'MOX', harmonics: MAX_FOURIER_HARMONICS };
   }
 }
 

@@ -6,6 +6,7 @@ import {
   ENDINGS,
   SANDBOX_WORD_TRIGGERS,
 } from '../content/scenarioScript';
+import { MAX_FOURIER_HARMONICS } from './fourierEngine';
 import { normalizeLogoText } from './glyphTargets';
 import type {
   BuildLayerPill,
@@ -114,7 +115,7 @@ const MINT_STUDIO_PALETTE: readonly [string, string, string] = ['#80e3d7', '#5fd
 const INITIAL_CLEAN_ORBIT: OrbitParams = {
   mode: 'glyph',
   shape: 'MOX',
-  harmonics: 144,
+  harmonics: MAX_FOURIER_HARMONICS,
   gravity: 1.4,
   swirl: 0.35,
   damping: 0.935,
@@ -164,7 +165,7 @@ const ORBIT_PRESETS: Record<VisualTheme, OrbitParams> = {
   studio: {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 152,
+    harmonics: MAX_FOURIER_HARMONICS,
     gravity: 1.48,
     swirl: 0.4,
     damping: 0.93,
@@ -214,7 +215,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 128,
+    harmonics: 192,
     gravity: 1.32,
     swirl: 0.4,
     damping: 0.938,
@@ -226,7 +227,7 @@ const PROGRESSIVE_ORBITS: readonly OrbitParams[] = [
   {
     mode: 'glyph',
     shape: 'MOX',
-    harmonics: 128,
+    harmonics: 384,
     gravity: 1.42,
     swirl: 0.4,
     damping: 0.934,

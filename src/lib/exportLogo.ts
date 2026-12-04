@@ -157,7 +157,7 @@ export function exportLogoPng(
   const key = shape.trim().toUpperCase();
   const requestedH = Math.max(
     1,
-    Math.min(MAX_FOURIER_HARMONICS, Math.round(options.harmonics ?? 144)),
+    Math.min(MAX_FOURIER_HARMONICS, Math.round(options.harmonics ?? MAX_FOURIER_HARMONICS)),
   );
   const useExactPolys =
     requestedH >= 96 &&

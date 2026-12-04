@@ -225,7 +225,7 @@ export function OrbitCanvas({
     heroYaw: -0.34,
     heroPitch: 0.2,
     heroZoom: 1.02,
-    targetH: 144,
+    targetH: MAX_FOURIER_HARMONICS,
   });
 
   // Critically damped 2nd-order 3D camera + smooth user orbit & cursor field
@@ -414,7 +414,7 @@ export function OrbitCanvas({
     exportPng: (transparent = false) => {
       const cur = paramsRef.current;
       const cam = getCurrentCamera(false);
-      const activeH = harmonicsRef.current ?? cur.harmonics ?? 144;
+      const activeH = harmonicsRef.current ?? cur.harmonics ?? MAX_FOURIER_HARMONICS;
       exportLogoPng(cur.shape || 'MOX', cur.palette, `mox-${exportSlug(cur)}.png`, transparent, {
         yaw: cam.yaw,
         pitch: cam.pitch,
@@ -437,7 +437,10 @@ export function OrbitCanvas({
       const hero = getHeroCamera(cur.shape || 'MOX');
       const targetH = Math.max(
         1,
-        Math.min(MAX_FOURIER_HARMONICS, Math.round(harmonicsRef.current ?? cur.harmonics ?? 144)),
+        Math.min(
+          MAX_FOURIER_HARMONICS,
+          Math.round(harmonicsRef.current ?? cur.harmonics ?? MAX_FOURIER_HARMONICS),
+        ),
       );
       const slug =
         filenameBase
@@ -602,6 +605,13 @@ export function OrbitCanvas({
       const curve = snap.curve;
       const introP = introRef.current;
       const reel = reelRef.current;
+      const introTargetH = Math.max(
+        1,
+        Math.min(
+          MAX_FOURIER_HARMONICS,
+          Math.round(harmonicsRef.current ?? cur.harmonics ?? MAX_FOURIER_HARMONICS),
+        ),
+      );
       const targetH = reel.active
         ? Math.round(
             1 +
@@ -609,7 +619,7 @@ export function OrbitCanvas({
                 Math.pow(Math.max(0, Math.min(1, reel.elapsed / (reel.durationSec * 0.38))), 1.9),
           )
         : introP !== null
-          ? Math.round(1 + 143 * Math.pow(Math.max(0, Math.min(1, introP)), 2.2))
+          ? Math.round(1 + (introTargetH - 1) * Math.pow(Math.max(0, Math.min(1, introP)), 2.2))
           : Math.round(harmonicsRef.current ?? snap.displayHarmonics);
       const activeH = Math.max(
         1,

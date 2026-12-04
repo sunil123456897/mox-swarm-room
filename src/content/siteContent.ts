@@ -122,7 +122,7 @@ export const STACK_ITEMS: readonly StackItem[] = [
     category: '3D-астролябия Фурье и кино-оптика',
     tech: 'Unified 3D Circular Fourier Astrolabe на 2D Canvas (SoA + 8-бакетный Z-Sort + Dual-Buffer HDR-bloom) + Figma SVG (<path>) и 3D PNG 1600×900',
     rationale:
-      'Разложение 3D-кривой на истинные контрвращающиеся 3D-круги в R³ с фазово-выровненным морфингом (MOX ↔ CIRCLE ↔ 404 ↔ GT3 CAR ↔ любое слово), C¹ Hermite-мостами, Dual-Buffer билинейным HDR-bloom без shadowBlur, 3D-пружиной от курсора, ползунком N = 1..160 в реальном времени и чистым экспортом PNG/PNG α/SVG.',
+      'Разложение 3D-кривой на истинные контрвращающиеся 3D-круги в R³ с фазово-выровненным морфингом (MOX ↔ CIRCLE ↔ 404 ↔ GT3 CAR ↔ любое слово), C¹ Hermite-мостами, Dual-Buffer билинейным HDR-bloom без shadowBlur, 3D-пружиной от курсора, ползунком N = 1..512 в реальном времени и чистым экспортом PNG/PNG α/SVG.',
     rejected:
       'Three.js / WebGL и shadowBlur — WebGL избыточен и конфликтует с драматургией Акта 2, а собственный SoA + рекуррентный DFT/eval укладываются в ~2.4 ms на десктопе без тяжёлых зависимостей.',
   },

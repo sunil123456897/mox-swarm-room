@@ -167,7 +167,7 @@ export function createAudioSynth(): AudioSynth {
     const dur = Math.max(2, Math.min(12, durationSec));
     const oscs: OscillatorNode[] = [];
 
-    // 0..2.3s: Rising D-Lydian harmonic birth synced with N: 1 -> 144
+    // 0..2.3s: Rising D-Lydian harmonic birth synced with N: 1 -> 512
     const riseNotes = [146.83, 220.0, 293.66, 369.99, 440.0, 554.37, 587.33];
     riseNotes.forEach((freq, idx) => {
       const start = idx * 0.3;

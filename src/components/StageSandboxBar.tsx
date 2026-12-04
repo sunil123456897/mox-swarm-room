@@ -41,7 +41,10 @@ const GLYPH_BASE: Omit<OrbitParams, 'shape' | 'harmonics'> = {
   speedScale: 1,
 };
 
-export function resolveSandboxOrbit(shapeOrWord: string, harmonics = 144): OrbitParams {
+export function resolveSandboxOrbit(
+  shapeOrWord: string,
+  harmonics = MAX_FOURIER_HARMONICS,
+): OrbitParams {
   return {
     ...GLYPH_BASE,
     shape: isCustomShapeKey(shapeOrWord)
@@ -137,7 +140,7 @@ export function StageSandboxBar({
           type="button"
           disabled={sketchStrokeCount === 0}
           onClick={onCommitSketch}
-          title="Разложить 3D-скетч на 160 кругов Фурье (Enter)"
+          title={`Разложить 3D-скетч на ${MAX_FOURIER_HARMONICS} кругов Фурье (Enter)`}
           className="inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
         >
           Готово{sketchStrokeCount > 0 ? ` (${sketchStrokeCount})` : ''}
@@ -264,7 +267,7 @@ export function StageSandboxBar({
       </div>
 
       <label
-        title="Количество 3D-кругов Фурье (1 = один 3D-круг, 160 = точные 3D-грани)"
+        title={`Количество 3D-кругов Фурье (1 = один 3D-круг, ${MAX_FOURIER_HARMONICS} = точные 3D-грани)`}
         className="inline-flex min-h-[34px] min-w-[96px] flex-1 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-1.5 py-1 text-xs text-[var(--ink)] sm:flex-none sm:gap-1.5 sm:px-2.5"
       >
         <span className="shrink-0 font-mono text-[11px] text-[var(--accent)] tabular-nums">

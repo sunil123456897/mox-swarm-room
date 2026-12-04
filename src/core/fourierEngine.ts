@@ -9,9 +9,9 @@ import type {
   UnifiedFourierData,
 } from './types';
 
-export const MAX_FOURIER_HARMONICS = 160;
+export const MAX_FOURIER_HARMONICS = 512;
 export const LOOP_SAMPLES = 768;
-const MAX_DFT_FREQ = 128;
+const MAX_DFT_FREQ = 256;
 const TAU = Math.PI * 2;
 const BASE_CYCLES_PER_SEC = 0.165;
 const INITIAL_DRAW_PROGRESS = 0.24;
@@ -529,8 +529,8 @@ export function createFourierEngine(seed = 42): FourierEngine {
   let chaosEnergy = 0;
   let trauma = 0;
   let hitStopRemaining = 0;
-  let harmonics = 144;
-  let displayHarmonics = 144;
+  let harmonics = MAX_FOURIER_HARMONICS;
+  let displayHarmonics = MAX_FOURIER_HARMONICS;
   let escapeRatio = 0;
   let currentShape = 'MOX';
 
@@ -647,7 +647,14 @@ export function createFourierEngine(seed = 42): FourierEngine {
       }
     }
 
-    harmonics = Math.round(clampFinite(params.harmonics ?? 144, 1, MAX_FOURIER_HARMONICS, 144));
+    harmonics = Math.round(
+      clampFinite(
+        params.harmonics ?? MAX_FOURIER_HARMONICS,
+        1,
+        MAX_FOURIER_HARMONICS,
+        MAX_FOURIER_HARMONICS,
+      ),
+    );
     if (dt <= 0) {
       displayHarmonics = harmonics;
     } else {

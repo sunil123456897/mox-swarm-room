@@ -80,7 +80,7 @@ export function LiveStagePanel({
   onToggleMobileExpand,
   deepLinkActive = false,
   initialWord = 'MOX',
-  initialHarmonics = 144,
+  initialHarmonics = MAX_FOURIER_HARMONICS,
   introProgress = null,
   onSkipIntro,
   onExitDeepLink,
@@ -577,7 +577,12 @@ export function LiveStagePanel({
         {introActive && (
           <div className="pointer-events-none absolute inset-x-0 bottom-8 z-20 flex flex-col items-center gap-2 text-center">
             <div className="font-mono text-xs tracking-[0.18em] text-[var(--accent)] tabular-nums uppercase">
-              3D FOURIER ASTROLABE · N={Math.round(1 + 143 * Math.pow(introProgress, 2.2))}
+              3D FOURIER ASTROLABE · N=
+              {Math.round(
+                1 +
+                  ((effectiveOrbit.harmonics ?? MAX_FOURIER_HARMONICS) - 1) *
+                    Math.pow(introProgress, 2.2),
+              )}
             </div>
             {onSkipIntro && (
               <button
