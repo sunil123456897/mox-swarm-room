@@ -496,7 +496,7 @@ export function LiveStagePanel({
   const isSlop = build.theme === 'slop' && !deepLinkActive;
   const introActive = introProgress !== null;
   const btn =
-    'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-white/[0.08] hover:text-[var(--ink)] cursor-pointer';
+    'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-white/25 hover:bg-white/[0.11] cursor-pointer';
   const chaosStyle = chaosDisabled
     ? 'line-through opacity-50 cursor-not-allowed hover:bg-white/[0.04]'
     : spamWarn

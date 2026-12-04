@@ -73,6 +73,7 @@ export function SwarmChatPanel({
     if (el) {
       el.scrollTop = deepLinkActive ? 0 : el.scrollHeight;
       lastScrollTopRef.current = el.scrollTop;
+      setScrolledDown(el.scrollTop > 0);
     }
   }, [state.runEpoch, deepLinkActive]);
 
@@ -82,6 +83,7 @@ export function SwarmChatPanel({
     if (deepLinkActive) {
       el.scrollTop = 0;
       lastScrollTopRef.current = 0;
+      setScrolledDown(false);
       return;
     }
     if (!stickRef.current) return;
@@ -96,6 +98,10 @@ export function SwarmChatPanel({
     } else {
       el.scrollTo({ top: el.scrollHeight, behavior });
     }
+    const rafId = window.requestAnimationFrame(() => {
+      if (scrollRef.current) setScrolledDown(scrollRef.current.scrollTop > 0);
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [
     projection.visibleMessages.length,
     projection.activeChoices,
@@ -109,7 +115,7 @@ export function SwarmChatPanel({
     if (!el) return;
     const prevTop = lastScrollTopRef.current;
     lastScrollTopRef.current = el.scrollTop;
-    setScrolledDown(el.scrollTop > 8);
+    setScrolledDown(el.scrollTop > 0);
     const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     if (el.scrollTop < prevTop - 2 && distFromBottom > 48) {
       stickRef.current = false;
@@ -192,7 +198,7 @@ export function SwarmChatPanel({
             className={`inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded px-1.5 font-mono text-[11px] font-medium tabular-nums transition-colors cursor-pointer ${
               speed === 2
                 ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                : 'text-[var(--ink-muted)] hover:bg-white/[0.05] hover:text-[var(--ink)]'
+                : 'text-[var(--ink)]/85 hover:bg-white/[0.07] hover:text-[var(--ink)]'
             }`}
           >
             Скорость {speed}×
@@ -251,13 +257,14 @@ export function SwarmChatPanel({
         style={
           scrolledDown && !deepLinkActive
             ? {
-                maskImage: 'linear-gradient(to bottom, transparent 0, black 16px, black 100%)',
+                maskImage:
+                  'linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.45) 7px, black 16px, black 100%)',
                 WebkitMaskImage:
-                  'linear-gradient(to bottom, transparent 0, black 16px, black 100%)',
+                  'linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.45) 7px, black 16px, black 100%)',
               }
             : undefined
         }
-        className="flex-1 min-h-0 flex flex-col overflow-y-auto px-3 py-3 lg:px-4"
+        className="flex-1 min-h-0 flex flex-col overflow-y-auto px-3 py-2 lg:px-4 lg:py-3"
       >
         <div className="flex flex-col space-y-2.5 lg:mt-auto">
           {projection.visibleMessages.map((msg) => {
@@ -498,7 +505,7 @@ export function SwarmChatPanel({
                 className={`inline-flex min-h-[34px] w-[34px] items-center justify-center rounded-md border transition-colors cursor-pointer ${
                   chatPaused
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                    : 'border-transparent bg-transparent text-[var(--ink-muted)] hover:bg-white/[0.05] hover:text-[var(--ink)]'
+                    : 'border-white/12 bg-white/[0.04] text-[var(--ink)]/85 hover:border-white/25 hover:bg-white/[0.08] hover:text-[var(--ink)]'
                 }`}
               >
                 <svg
@@ -525,7 +532,7 @@ export function SwarmChatPanel({
                 <button
                   type="button"
                   onClick={onNextStep}
-                  className="min-h-[34px] rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-white/[0.09] hover:text-[var(--ink)] cursor-pointer"
+                  className="min-h-[34px] rounded-md border border-white/15 bg-white/[0.06] px-2.5 text-xs font-medium text-[var(--ink)] hover:border-white/25 hover:bg-white/[0.11] cursor-pointer"
                 >
                   Далее
                 </button>

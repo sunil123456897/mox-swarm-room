@@ -125,7 +125,7 @@ export function StageSandboxBar({
   const reelSupported = isReelRecordingSupported();
   const isRecording = reelSecondsLeft !== null;
   const btn =
-    'inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-1.5 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-white/[0.09] cursor-pointer sm:px-2.5';
+    'inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-1.5 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:border-white/25 hover:bg-white/[0.11] cursor-pointer sm:px-2.5';
 
   const handleCopy = () => {
     if (isCustom) return;
