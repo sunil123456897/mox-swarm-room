@@ -172,6 +172,7 @@ export interface UnifiedFourierData {
   readonly cz: number;
   readonly minY: number;
   readonly maxY: number;
+  readonly halfZ: number;
   readonly maxFreq: number;
   readonly rawA: Float32Array;
   readonly rawB: Float32Array;

@@ -7,6 +7,7 @@ import {
 } from 'react';
 import {
   computeDepthModulation,
+  computeLocalFaceDepth,
   createFourierEngine,
   LOOP_SAMPLES,
   MAX_FOURIER_HARMONICS,
@@ -85,6 +86,8 @@ const SPARK_COUNT = 32;
 const MAX_BLOOM_DIM = 360;
 const DEPTH_ALPHA_BACK = 0.3;
 const DEPTH_WIDTH_BACK = 0.55;
+const LOCAL_DEPTH_BANDS = 5;
+const FRONT_BLOOM_MAX_T = 0.4;
 
 function hexWithAlpha(hex: string, alpha: number): string {
   const clean = hex.trim();
@@ -588,6 +591,9 @@ export function OrbitCanvas({
     const pyBuf = new Float32Array(LOOP_SAMPLES);
     const pzBuf = new Float32Array(LOOP_SAMPLES);
     const psBuf = new Float32Array(LOOP_SAMPLES);
+    const localTBuf = new Float32Array(LOOP_SAMPLES);
+    const segBinHead = new Int16Array(8 * LOCAL_DEPTH_BANDS);
+    const segBinNext = new Int16Array(LOOP_SAMPLES + 1);
 
     // Preallocated dual-buffer HDR bloom offscreen canvases (zero per-frame alloc)
     const bloomQ = document.createElement('canvas');
@@ -696,6 +702,7 @@ export function OrbitCanvas({
         const x = xsBuf[i]! + sp.dx[i]!;
         const y = ysBuf[i]! + sp.dy[i]!;
         const z = zsBuf[i]! + sp.dz[i]!;
+        localTBuf[i] = computeLocalFaceDepth(z, curve.halfZ, cam.yaw, cam.pitch);
         const x1 = x * cosY + z * sinY;
         const z1 = -x * sinY + z * cosY;
         const y2 = y * cosP - z1 * sinP;
@@ -999,11 +1006,25 @@ export function OrbitCanvas({
         });
       }
 
+      // Bin segments by (Painter Z bucket x local face depth band) in one O(n) pass
+      segBinHead.fill(-1);
+      for (let s = drawnEnd; s >= 1; s -= 1) {
+        const i1 = s % n;
+        const i0 = (i1 - 1 + n) % n;
+        if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) continue;
+        const b = bucketIndexOfZ((pzBuf[i0]! + pzBuf[i1]!) * 0.5);
+        const tMid = (localTBuf[i0]! + localTBuf[i1]!) * 0.5;
+        const lb = Math.min(
+          LOCAL_DEPTH_BANDS - 1,
+          Math.max(0, Math.round(tMid * (LOCAL_DEPTH_BANDS - 1))),
+        );
+        const slot = b * LOCAL_DEPTH_BANDS + lb;
+        segBinNext[s] = segBinHead[slot]!;
+        segBinHead[slot] = s;
+      }
+
       for (let b = 0; b < numBuckets; b += 1) {
         const u = (b + 0.5) / numBuckets; // 0 = far, 1 = near
-        const depth = computeDepthModulation(1 - u, 0, 1, DEPTH_ALPHA_BACK, DEPTH_WIDTH_BACK);
-        const wScale = zoomWidthPow * depth.width;
-        const aScale = depth.alpha;
 
         // 4a. Back halves of 3D astrolabe rings in this depth bucket
         for (const ring of ringsToDraw) {
@@ -1029,29 +1050,27 @@ export function OrbitCanvas({
           ctx.stroke();
         }
 
-        // 4b. Curve segments in this depth bucket (1 batched continuous-polyline pass per bucket)
-        ctx.strokeStyle = u > 0.52 ? cur.palette[0] : cur.palette[1];
-        ctx.lineWidth = baseLineW * wScale;
-        ctx.globalAlpha = baseAlpha * aScale;
-        ctx.beginPath();
-        let lastRunIdx = -1;
-        for (let s = 1; s <= drawnEnd; s += 1) {
-          const i1 = s % n;
-          const i0 = (i1 - 1 + n) % n;
-          if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
-            lastRunIdx = -1;
-            continue;
+        // 4b. Curve segments in this Painter bucket, styled by local face depth (far->near lb=4..0)
+        for (let lb = LOCAL_DEPTH_BANDS - 1; lb >= 0; lb -= 1) {
+          let s = segBinHead[b * LOCAL_DEPTH_BANDS + lb]!;
+          if (s < 0) continue;
+          const tBand = lb / (LOCAL_DEPTH_BANDS - 1);
+          const depth = computeDepthModulation(tBand, 0, 1, DEPTH_ALPHA_BACK, DEPTH_WIDTH_BACK);
+          ctx.strokeStyle = tBand < 0.5 ? cur.palette[0] : cur.palette[1];
+          ctx.lineWidth = baseLineW * zoomWidthPow * depth.width;
+          ctx.globalAlpha = baseAlpha * depth.alpha;
+          ctx.beginPath();
+          let lastRunIdx = -1;
+          while (s >= 1) {
+            const i1 = s % n;
+            const i0 = (i1 - 1 + n) % n;
+            if (lastRunIdx !== i0) ctx.moveTo(pxBuf[i0]!, pyBuf[i0]!);
+            ctx.lineTo(pxBuf[i1]!, pyBuf[i1]!);
+            lastRunIdx = i1;
+            s = segBinNext[s]!;
           }
-          const zMid = (pzBuf[i0]! + pzBuf[i1]!) * 0.5;
-          if (bucketIndexOfZ(zMid) !== b) {
-            lastRunIdx = -1;
-            continue;
-          }
-          if (lastRunIdx !== i0) ctx.moveTo(pxBuf[i0]!, pyBuf[i0]!);
-          ctx.lineTo(pxBuf[i1]!, pyBuf[i1]!);
-          lastRunIdx = i1;
+          ctx.stroke();
         }
-        ctx.stroke();
 
         // 4c. Articulated mechanical arm links in this depth bucket
         if (armPx.length > 1) {
@@ -1351,11 +1370,10 @@ export function OrbitCanvas({
         bloomQCtx.lineCap = 'round';
         bloomQCtx.lineJoin = 'round';
 
-        // Emissive front-plane curve + hot comet onto quarter-res bloomQ (continuous s+=1 runs prevent beaded dots)
-        const bloomZMax = zMin + (zMax - zMin) * 0.4;
+        // Emissive front-plane curve + hot comet onto quarter-res bloomQ using local face depth (t <= 0.4)
         bloomQCtx.strokeStyle = cur.palette[0];
         bloomQCtx.lineWidth = Math.max(1.8, 3.6 * sx);
-        bloomQCtx.globalAlpha = 0.44;
+        bloomQCtx.globalAlpha = 0.48;
         bloomQCtx.beginPath();
         let bloomLastIdx = -1;
         for (let s = 1; s <= drawnEnd; s += 1) {
@@ -1365,7 +1383,7 @@ export function OrbitCanvas({
             bloomLastIdx = -1;
             continue;
           }
-          if ((pzBuf[i0]! + pzBuf[i1]!) * 0.5 > bloomZMax) {
+          if ((localTBuf[i0]! + localTBuf[i1]!) * 0.5 > FRONT_BLOOM_MAX_T) {
             bloomLastIdx = -1;
             continue;
           }

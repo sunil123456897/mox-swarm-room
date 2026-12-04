@@ -14,6 +14,18 @@ export const LOOP_SAMPLES = 768;
 const MAX_DFT_FREQ = 256;
 const TAU = Math.PI * 2;
 
+export function computeLocalFaceDepth(
+  zModel: number,
+  halfZ: number,
+  yaw: number,
+  pitch: number,
+): number {
+  if (!Number.isFinite(halfZ) || halfZ <= 1e-4) return 0;
+  const facing = Math.cos(yaw) * Math.cos(pitch);
+  const sign = Math.abs(facing) < 1e-4 ? 0 : facing > 0 ? 1 : -1;
+  return Math.max(0, Math.min(1, 0.5 + (0.5 * sign * zModel) / halfZ));
+}
+
 export function computeDepthModulation(
   z: number,
   zMin: number,
@@ -211,6 +223,7 @@ function computeDft3D(
   cz: number;
   minY: number;
   maxY: number;
+  halfZ: number;
   maxFreq: number;
   rawA: Float32Array;
   rawB: Float32Array;
@@ -221,7 +234,18 @@ function computeDft3D(
   const rawA = new Float32Array((maxFreq + 1) * 3);
   const rawB = new Float32Array((maxFreq + 1) * 3);
   if (n === 0) {
-    return { cx: 0, cy: 0, cz: 0, minY: 0, maxY: 0, maxFreq: 0, rawA, rawB, terms: [] };
+    return {
+      cx: 0,
+      cy: 0,
+      cz: 0,
+      minY: 0,
+      maxY: 0,
+      halfZ: 0,
+      maxFreq: 0,
+      rawA,
+      rawB,
+      terms: [],
+    };
   }
 
   let cx = 0;
@@ -229,6 +253,8 @@ function computeDft3D(
   let cz = 0;
   let minY = Infinity;
   let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
   for (let i = 0; i < n; i += 1) {
     const x = xs[i] ?? 0;
     const y = ys[i] ?? 0;
@@ -238,7 +264,11 @@ function computeDft3D(
     cz += z;
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
   }
+  const halfZ =
+    Number.isFinite(minZ) && Number.isFinite(maxZ) ? Math.max(0, 0.5 * (maxZ - minZ)) : 0;
   cx /= n;
   cy /= n;
   cz /= n;
@@ -299,7 +329,7 @@ function computeDft3D(
   }
 
   const terms = decomposeRawCoefficients(rawA, rawB, maxFreq);
-  return { cx, cy, cz, minY, maxY, maxFreq, rawA, rawB, terms };
+  return { cx, cy, cz, minY, maxY, halfZ, maxFreq, rawA, rawB, terms };
 }
 
 /**
@@ -375,7 +405,7 @@ export function computeShapeFourier3D(shape: string, aspect: number): UnifiedFou
   const safeAspect = clampFinite(aspect, 0.5, 3.0, 1.5);
   const cleanShape = shape.trim().toUpperCase() || 'MOX';
   const path = buildShape3DPath(cleanShape, safeAspect, LOOP_SAMPLES);
-  const { cx, cy, cz, minY, maxY, maxFreq, rawA, rawB, terms } = computeDft3D(
+  const { cx, cy, cz, minY, maxY, halfZ, maxFreq, rawA, rawB, terms } = computeDft3D(
     path.xs,
     path.ys,
     path.zs,
@@ -387,6 +417,7 @@ export function computeShapeFourier3D(shape: string, aspect: number): UnifiedFou
     cz,
     minY,
     maxY,
+    halfZ,
     maxFreq,
     rawA,
     rawB,
@@ -564,6 +595,8 @@ export function createFourierEngine(seed = 42): FourierEngine {
   let morphToC: [number, number, number] = [0, 0, 0];
   let morphFromBounds: [number, number] = [-0.4, 0.4];
   let morphToBounds: [number, number] = [-0.4, 0.4];
+  let morphFromHalfZ = 0.155;
+  let morphToHalfZ = 0.155;
   let morphProgress = 1;
   let morphCurve: UnifiedFourierData | null = null;
 
@@ -598,6 +631,7 @@ export function createFourierEngine(seed = 42): FourierEngine {
       cz: morphFromC[2] * inv + morphToC[2] * s,
       minY: morphFromBounds[0] * inv + morphToBounds[0] * s,
       maxY: morphFromBounds[1] * inv + morphToBounds[1] * s,
+      halfZ: morphFromHalfZ * inv + morphToHalfZ * s,
       maxFreq: maxF,
       rawA: morphBlendA,
       rawB: morphBlendB,
@@ -621,6 +655,7 @@ export function createFourierEngine(seed = 42): FourierEngine {
     morphFromB.set(prev.rawB.subarray(0, Math.min(prev.rawB.length, coeffLen)));
     morphFromC = [prev.cx, prev.cy, prev.cz];
     morphFromBounds = [prev.minY, prev.maxY];
+    morphFromHalfZ = prev.halfZ;
 
     const bestDelta = findOptimalPhaseShift(morphFromA, morphFromB, target.rawA, target.rawB, maxF);
     morphToA.fill(0);
@@ -628,6 +663,7 @@ export function createFourierEngine(seed = 42): FourierEngine {
     rotateRawCoefficients(target.rawA, target.rawB, morphToA, morphToB, maxF, bestDelta);
     morphToC = [target.cx, target.cy, target.cz];
     morphToBounds = [target.minY, target.maxY];
+    morphToHalfZ = target.halfZ;
     prevNormalCache.fill(0);
 
     morphProgress = 0;

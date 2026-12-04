@@ -1,5 +1,6 @@
 import {
   computeDepthModulation,
+  computeLocalFaceDepth,
   computeShapeFourier3D,
   evalFourierCurveBuffers3D,
   MAX_FOURIER_HARMONICS,
@@ -326,6 +327,7 @@ export function exportLogoPng(
   const px = new Float32Array(n);
   const py = new Float32Array(n);
   const pz = new Float32Array(n);
+  const localT = new Float32Array(n);
   let zMin = Infinity;
   let zMax = -Infinity;
   for (let i = 0; i < n; i += 1) {
@@ -333,6 +335,7 @@ export function exportLogoPng(
     px[i] = p.x;
     py[i] = p.y;
     pz[i] = p.z;
+    localT[i] = computeLocalFaceDepth(zs[i]!, curve.halfZ, cam.yaw, cam.pitch);
     if (p.z < zMin) zMin = p.z;
     if (p.z > zMax) zMax = p.z;
   }
@@ -374,47 +377,55 @@ export function exportLogoPng(
   }
 
   const bands = 8;
+  const localBands = 5;
   for (let b = 0; b < bands; b += 1) {
-    const u = (b + 0.5) / bands;
-    const depth = computeDepthModulation(1 - u, 0, 1);
-    const lw = 4.4 * depth.width;
-    const alpha = depth.alpha;
-    const color = u > 0.52 ? palette[0] : palette[1];
+    for (let lb = localBands - 1; lb >= 0; lb -= 1) {
+      const tBand = lb / (localBands - 1);
+      const depth = computeDepthModulation(tBand, 0, 1);
+      const lw = 4.4 * depth.width;
+      const alpha = depth.alpha;
+      const color = tBand < 0.5 ? palette[0] : palette[1];
 
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    let lastRun = -1;
-    for (let i = 1; i <= n; i += 1) {
-      const i1 = i % n;
-      const i0 = (i1 - 1 + n) % n;
-      if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
-        lastRun = -1;
-        continue;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      let lastRun = -1;
+      for (let i = 1; i <= n; i += 1) {
+        const i1 = i % n;
+        const i0 = (i1 - 1 + n) % n;
+        if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
+          lastRun = -1;
+          continue;
+        }
+        const zMid = (pz[i0]! + pz[i1]!) * 0.5;
+        const bi = Math.min(bands - 1, Math.max(0, Math.floor((zMax - zMid) * invSpan * bands)));
+        if (bi !== b) {
+          lastRun = -1;
+          continue;
+        }
+        const tMid = (localT[i0]! + localT[i1]!) * 0.5;
+        const lbi = Math.min(localBands - 1, Math.max(0, Math.round(tMid * (localBands - 1))));
+        if (lbi !== lb) {
+          lastRun = -1;
+          continue;
+        }
+        if (lastRun !== i0) ctx.moveTo(px[i0]!, py[i0]!);
+        ctx.lineTo(px[i1]!, py[i1]!);
+        lastRun = i1;
       }
-      const zMid = (pz[i0]! + pz[i1]!) * 0.5;
-      const bi = Math.min(bands - 1, Math.max(0, Math.floor((zMax - zMid) * invSpan * bands)));
-      if (bi !== b) {
-        lastRun = -1;
-        continue;
-      }
-      if (lastRun !== i0) ctx.moveTo(px[i0]!, py[i0]!);
-      ctx.lineTo(px[i1]!, py[i1]!);
-      lastRun = i1;
-    }
-    ctx.stroke();
-    if (b === bands - 1) {
-      ctx.strokeStyle = '#e6fffa';
-      ctx.lineWidth = 1.6;
-      ctx.globalAlpha = 0.82;
       ctx.stroke();
+      if (lb === 0) {
+        ctx.strokeStyle = '#e6fffa';
+        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = 0.82;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
-  const bloomZMax = zMin + (zMax - zMin) * 0.4;
   compositeDualBloom(ctx, (qCtx, scale) => {
     qCtx.strokeStyle = palette[0];
     qCtx.lineWidth = 3.4;
@@ -428,7 +439,7 @@ export function exportLogoPng(
         bloomRun = -1;
         continue;
       }
-      if ((pz[i0]! + pz[i1]!) * 0.5 > bloomZMax) {
+      if ((localT[i0]! + localT[i1]!) * 0.5 > 0.4) {
         bloomRun = -1;
         continue;
       }

@@ -3,6 +3,7 @@ import { buildLogoSvgMarkup } from '../../lib/exportLogo';
 import { splitLocalSubpaths } from '../../lib/svgImport';
 import {
   computeDepthModulation,
+  computeLocalFaceDepth,
   computeShapeFourier3D,
   createFourierEngine,
   evalFourierCurveBuffers3D,
@@ -397,6 +398,32 @@ describe('fourierEngine 3D circular astrolabe & phase-aligned morph', () => {
     expect(computeDepthModulation(-99, -0.4, 0.4).alpha).toBeCloseTo(1.0, 6);
     expect(computeDepthModulation(99, -0.4, 0.4).alpha).toBeCloseTo(0.3, 6);
     expect(Number.isFinite(computeDepthModulation(0, 0, 0).alpha)).toBe(true);
+
+    // Local face depth helper: invariant to X across M..X, >= 0.9 separation at yaw = ±0.6
+    const mox = computeShapeFourier3D('MOX', 1.5);
+    const car = computeShapeFourier3D('CAR', 1.5);
+    expect(mox.halfZ).toBeCloseTo(0.155, 4);
+    expect(car.halfZ).toBeGreaterThan(0.2);
+
+    for (const yaw of [-0.6, 0.6] as const) {
+      const tFront = computeLocalFaceDepth(-0.155, mox.halfZ, yaw, 0.2);
+      const tBack = computeLocalFaceDepth(0.155, mox.halfZ, yaw, 0.2);
+      expect(tFront).toBeCloseTo(0, 6);
+      expect(tBack).toBeCloseTo(1, 6);
+      expect(tBack - tFront).toBeGreaterThanOrEqual(0.9);
+
+      // Even though global camera-space Z differs between x=-0.8 (M) and x=+0.8 (X),
+      // local face depth depends strictly on model Z and facing sign, so M front == X front
+      const pM = project3D(-0.8, 0, -0.155, { yaw, pitch: 0.2, focal: 3.6, zoom: 1 }, 0, 0, 1);
+      const pX = project3D(0.8, 0, -0.155, { yaw, pitch: 0.2, focal: 3.6, zoom: 1 }, 0, 0, 1);
+      expect(Math.abs(pM.z - pX.z)).toBeGreaterThan(0.5);
+      expect(computeLocalFaceDepth(-0.155, mox.halfZ, yaw, 0.2)).toBe(tFront);
+    }
+
+    // 180-deg back view flips which face glows
+    expect(computeLocalFaceDepth(0.155, mox.halfZ, Math.PI, 0)).toBeCloseTo(0, 6);
+    expect(computeLocalFaceDepth(-0.155, mox.halfZ, Math.PI, 0)).toBeCloseTo(1, 6);
+    expect(computeLocalFaceDepth(0, 0, 0.6, 0.2)).toBe(0);
 
     // MOX yields 3 disjoint glyph polylines (M, O, X)
     const glyphs = getShapePolylines('MOX', 1.2);
