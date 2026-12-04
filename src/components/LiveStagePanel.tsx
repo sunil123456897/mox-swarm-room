@@ -338,6 +338,30 @@ export function LiveStagePanel({
     return () => window.removeEventListener('keydown', onKey);
   }, [handleCommitSketch, sketchMode, sketchStrokeCount]);
 
+  // Global Space shortcut to toggle 3D scene pause (skips interactive inputs & buttons)
+  useEffect(() => {
+    if (!isActive || introProgress !== null || sketchMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'BUTTON' ||
+        tag === 'A' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setIsPaused((p) => !p);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [introProgress, isActive, sketchMode]);
+
   const handleWordChange = (raw: string) => {
     setSandbox((prev) => ({
       active: true,
@@ -406,6 +430,7 @@ export function LiveStagePanel({
     customWord,
     customShapeLabel: activeCustomShape?.label ?? null,
     harmonics,
+    isPaused,
     sketchMode,
     sketchTool,
     sketchStrokeCount,
@@ -413,11 +438,13 @@ export function LiveStagePanel({
     onWordChange: handleWordChange,
     onResetWord: handleResetWord,
     onHarmonicsChange: handleHarmonicsChange,
-    onResetCamera: () => canvasRef.current?.resetCamera(),
-    onCopyLink: () =>
+    onTogglePause: () => setIsPaused((p) => !p),
+    onCopyLink: () => {
       copyText(
         `${window.location.origin}${window.location.pathname}?word=${encodeURIComponent(normalizeLogoText(customWord))}&n=${harmonics}`,
-      ),
+      );
+      showToast('Ссылка скопирована в буфер');
+    },
     onExportPng: (transparent: boolean) => canvasRef.current?.exportPng(transparent),
     onExportSvg: () => canvasRef.current?.exportSvg(),
     onStartReel: handleStartReel,
@@ -469,7 +496,7 @@ export function LiveStagePanel({
   const isSlop = build.theme === 'slop' && !deepLinkActive;
   const introActive = introProgress !== null;
   const btn =
-    'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-white/[0.09] cursor-pointer';
+    'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:bg-white/[0.08] hover:text-[var(--ink)] cursor-pointer';
   const chaosStyle = chaosDisabled
     ? 'line-through opacity-50 cursor-not-allowed hover:bg-white/[0.04]'
     : spamWarn
@@ -569,6 +596,21 @@ export function LiveStagePanel({
           />
         </button>
 
+        {isPaused && !introActive && (
+          <button
+            type="button"
+            onClick={() => setIsPaused(false)}
+            title="Нажми Space или кликни, чтобы возобновить 3D-сцену"
+            className="absolute bottom-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-[var(--bg)]/80 px-2 py-0.5 font-mono text-[10px] text-[var(--ink-muted)] backdrop-blur-sm hover:text-[var(--ink)] cursor-pointer lg:bottom-auto lg:top-16 lg:left-6"
+          >
+            <span
+              className="inline-block h-1.5 w-1.5 rounded-full bg-amber-300"
+              aria-hidden="true"
+            />
+            <span>Пауза 3D · Space</span>
+          </button>
+        )}
+
         {cue.stampText && !deepLinkActive && !introActive && (
           <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 max-w-[78%] truncate rotate-[-2deg] rounded border border-amber-400/55 bg-[var(--bg)]/85 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-amber-200 backdrop-blur-sm lg:top-16 lg:right-6 lg:left-auto lg:text-[11px]">
             {cue.stampText}
@@ -628,8 +670,8 @@ export function LiveStagePanel({
             </div>
           )}
 
-          {/* Single unified floating glass dock on desktop; compact bar on mobile */}
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 lg:inline-flex lg:justify-center lg:rounded-xl lg:border lg:border-white/10 lg:bg-[var(--bg)]/72 lg:px-2.5 lg:py-1.5 lg:shadow-[0_10px_32px_rgba(0,0,0,0.45)] lg:backdrop-blur-md">
+          {/* Single unified floating glass dock on desktop (<= 6 top-level controls); 2-row compact bar on mobile */}
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 lg:inline-flex lg:flex-nowrap lg:justify-center lg:rounded-xl lg:border lg:border-white/10 lg:bg-[var(--bg)]/72 lg:px-2.5 lg:py-1.5 lg:shadow-[0_10px_32px_rgba(0,0,0,0.45)] lg:backdrop-blur-md">
             {!sketchMode && (
               <>
                 <button
@@ -638,31 +680,16 @@ export function LiveStagePanel({
                   title={chaosDisabled ? 'Отключено политикой бережности' : undefined}
                   onClick={handleChaosClick}
                   style={wiggleX ? { transform: `translateX(${wiggleX}px)` } : undefined}
-                  className={`${btn} min-h-[34px] transition-transform ${chaosStyle}`}
+                  className={`${btn} min-h-[34px] shrink-0 transition-transform ${chaosStyle}`}
                 >
                   <Svg d="M9.5 1.75 3.5 9h4.25L6.5 14.25 12.5 7H8.25L9.5 1.75Z" />
                   <span>{chaosLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={isPaused ? 'Возобновить 3D-сцену' : 'Поставить 3D-сцену на паузу'}
-                  title={isPaused ? 'Возобновить 3D-сцену' : 'Пауза 3D-сцены'}
-                  onClick={() => setIsPaused((p) => !p)}
-                  className={`${btn} min-h-[34px] w-[34px] px-0`}
-                >
-                  <Svg
-                    d={
-                      isPaused
-                        ? 'M4.75 3.25 12.5 8l-7.75 4.75V3.25Z'
-                        : 'M5.5 3.25v9.5M10.5 3.25v9.5'
-                    }
-                  />
                 </button>
                 {build.proofsMode === 'verified' && !deepLinkActive && onOpenProofs && (
                   <button
                     type="button"
                     onClick={onOpenProofs}
-                    className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
+                    className="inline-flex min-h-[34px] shrink-0 items-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
                   >
                     4 пруфа ↗
                   </button>
@@ -671,12 +698,15 @@ export function LiveStagePanel({
                   <button
                     type="button"
                     onClick={onExitDeepLink}
-                    className="inline-flex min-h-[34px] flex-1 items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer sm:flex-none"
+                    className="inline-flex min-h-[34px] flex-1 shrink-0 items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent-ink)] shadow-[0_0_16px_rgba(128,227,215,0.16)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer sm:flex-none"
                   >
                     Пройти историю роя
                   </button>
                 )}
               </>
+            )}
+            {sandboxUnlocked && !sketchMode && (
+              <span aria-hidden="true" className="h-0 basis-full sm:hidden" />
             )}
             {sandboxUnlocked && <StageSandboxBar {...sandboxProps} />}
           </div>

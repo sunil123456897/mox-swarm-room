@@ -488,7 +488,7 @@ export default function App() {
           activeTab === 'sim'
             ? introActive
               ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
-              : 'flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(360px,33%)_1fr] xl:grid-cols-[410px_1fr] lg:grid-rows-[minmax(0,1fr)] overflow-hidden'
+              : 'flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(340px,28%)_1fr] xl:grid-cols-[380px_1fr] lg:grid-rows-[minmax(0,1fr)] overflow-hidden'
             : 'hidden'
         }
       >

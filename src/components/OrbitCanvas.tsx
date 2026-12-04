@@ -403,6 +403,25 @@ export function OrbitCanvas({
     }
   };
 
+  const performResetCamera = () => {
+    const hero = getHeroCamera(paramsRef.current.shape || 'MOX');
+    const c = camRef.current;
+    c.userYaw = 0;
+    c.userPitch = 0;
+    c.velYaw = 0;
+    c.velPitch = 0;
+    c.userZoom = 1.0;
+    c.targetUserZoom = 1.0;
+    c.baseYaw = hero.yaw;
+    c.basePitch = hero.pitch;
+    c.baseZoom = hero.zoom;
+    c.targetYaw = hero.yaw;
+    c.targetPitch = hero.pitch;
+    c.targetZoom = hero.zoom;
+    getEngine().resetDraw(0);
+    drawRef.current?.();
+  };
+
   useImperativeHandle(ref, () => ({
     injectChaos: (s) => {
       spawnRing(Math.min(1.25, 0.72 + s * 0.28));
@@ -419,20 +438,7 @@ export function OrbitCanvas({
       if (pausedRef.current) drawRef.current?.();
       return e;
     },
-    resetCamera: () => {
-      const hero = getHeroCamera(paramsRef.current.shape || 'MOX');
-      const c = camRef.current;
-      c.userYaw = 0;
-      c.userPitch = 0;
-      c.velYaw = 0;
-      c.velPitch = 0;
-      c.targetUserZoom = 1.0;
-      c.targetYaw = hero.yaw;
-      c.targetPitch = hero.pitch;
-      c.targetZoom = hero.zoom;
-      getEngine().resetDraw(0);
-      drawRef.current?.();
-    },
+    resetCamera: performResetCamera,
     replayDraw: () => {
       introSeenRef.current = false;
       getEngine().resetDraw(0);
@@ -1965,10 +1971,16 @@ export function OrbitCanvas({
     c.targetHoverPitch = 0;
   };
 
+  const handleDoubleClick = () => {
+    if (sketchModeRef.current || reelRef.current.active) return;
+    performResetCamera();
+  };
+
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Интерактивная 3D-астролябия Фурье — потяни для вращения на 360°, колёсико для зума"
+      aria-label="Интерактивная 3D-астролябия Фурье — потяни для вращения на 360°, колёсико — зум, двойной клик — сброс камеры, Space — пауза"
+      title="Потяни для вращения 360° · Колёсико — зум · Двойной клик — сброс камеры · Space — пауза"
       role="img"
       className={`block h-full w-full touch-none select-none ${
         sketchMode && sketchTool === 'draw'
@@ -1978,6 +1990,7 @@ export function OrbitCanvas({
       onContextMenu={(e) => {
         if (sketchModeRef.current) e.preventDefault();
       }}
+      onDoubleClick={handleDoubleClick}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}

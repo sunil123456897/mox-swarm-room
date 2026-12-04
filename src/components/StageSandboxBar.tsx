@@ -8,6 +8,7 @@ export interface StageSandboxBarProps {
   customWord: string;
   customShapeLabel: string | null;
   harmonics: number;
+  isPaused: boolean;
   sketchMode: boolean;
   sketchTool: 'draw' | 'orbit';
   sketchStrokeCount: number;
@@ -15,7 +16,7 @@ export interface StageSandboxBarProps {
   onWordChange: (raw: string) => void;
   onResetWord: () => void;
   onHarmonicsChange: (next: number) => void;
-  onResetCamera: () => void;
+  onTogglePause: () => void;
   onCopyLink: () => void;
   onExportPng: (transparent: boolean) => void;
   onExportSvg: () => void;
@@ -58,6 +59,7 @@ export function StageSandboxBar({
   customWord,
   customShapeLabel,
   harmonics,
+  isPaused,
   sketchMode,
   sketchTool,
   sketchStrokeCount,
@@ -65,7 +67,7 @@ export function StageSandboxBar({
   onWordChange,
   onResetWord,
   onHarmonicsChange,
-  onResetCamera,
+  onTogglePause,
   onCopyLink,
   onExportPng,
   onExportSvg,
@@ -180,29 +182,36 @@ export function StageSandboxBar({
     );
   }
 
+  const hasResettableWord = normalized !== 'MOX' || isCustom;
+
   return (
-    <div className={`flex w-full flex-wrap items-center gap-1 sm:w-auto sm:gap-1.5 ${className}`}>
-      <input
-        type="text"
-        maxLength={8}
-        spellCheck={false}
-        autoComplete="off"
-        aria-label="Слово для 3D-логотипа Фурье"
-        placeholder={isCustom ? customShapeLabel : 'Слово…'}
-        value={isCustom ? '' : customWord}
-        onChange={(e) => onWordChange(e.target.value)}
-        className="min-h-[34px] w-[54px] shrink-0 rounded-lg border border-[var(--accent-border)] bg-[var(--bg)]/85 px-1.5 py-1 font-mono text-xs font-medium uppercase tracking-[0.06em] text-[var(--ink)] placeholder:text-[var(--accent)]/85 transition-colors focus:border-[var(--accent)] sm:w-24 sm:px-2.5"
-      />
-      {(normalized !== 'MOX' || isCustom) && (
-        <button
-          type="button"
-          onClick={onResetWord}
-          title="Вернуться к MOX"
-          className="inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-1 font-mono text-xs font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer"
-        >
-          MOX
-        </button>
-      )}
+    <>
+      <div className="relative flex shrink-0 items-center">
+        <input
+          type="text"
+          maxLength={8}
+          spellCheck={false}
+          autoComplete="off"
+          aria-label="Слово для 3D-логотипа Фурье"
+          placeholder={isCustom ? customShapeLabel : 'Слово…'}
+          value={isCustom ? '' : customWord}
+          onChange={(e) => onWordChange(e.target.value)}
+          className={`min-h-[34px] shrink-0 rounded-lg border border-[var(--accent-border)] bg-[var(--bg)]/85 py-1 pl-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-[var(--ink)] placeholder:text-[var(--accent)]/85 transition-colors focus:border-[var(--accent)] sm:pl-2.5 ${
+            hasResettableWord ? 'w-[72px] pr-6 sm:w-28 sm:pr-7' : 'w-[58px] pr-2 sm:w-24 sm:pr-2.5'
+          }`}
+        />
+        {hasResettableWord && (
+          <button
+            type="button"
+            onClick={onResetWord}
+            title="Вернуться к MOX"
+            aria-label="Вернуться к MOX"
+            className="absolute right-1 inline-flex h-6 w-6 items-center justify-center rounded text-xs text-[var(--ink-muted)] transition-colors hover:bg-white/10 hover:text-[var(--ink)] cursor-pointer"
+          >
+            ×
+          </button>
+        )}
+      </div>
 
       <div ref={createWrapRef} className="relative">
         <button
@@ -284,47 +293,6 @@ export function StageSandboxBar({
           className="h-1.5 w-full min-w-[40px] cursor-pointer accent-[var(--accent)] disabled:opacity-45 sm:w-20"
         />
       </label>
-      <button
-        type="button"
-        onClick={onResetCamera}
-        title="Сбросить 3D-камеру и перерисовать с нуля (вращение 360°, зум колёсиком)"
-        className={`${btn} min-w-[30px] font-mono`}
-      >
-        3D
-      </button>
-      <button
-        type="button"
-        disabled={isCustom}
-        aria-label="Скопировать прямую ссылку"
-        onClick={handleCopy}
-        title={
-          isCustom
-            ? 'Ссылка доступна для текстовых логотипов — для SVG/скетча используй Экспорт'
-            : 'Скопировать прямую ссылку на 3D-логотип'
-        }
-        className={`${btn} w-[30px] px-0 sm:w-auto sm:px-2.5 disabled:opacity-50 disabled:cursor-not-allowed ${copied ? 'border-emerald-400/70 bg-emerald-950/60 text-emerald-200' : ''}`}
-      >
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            d={
-              copied
-                ? 'M3 8.5 6.5 12 13 4.5'
-                : 'M6.5 9.5 9.5 6.5M7 5l1.5-1.5a3 3 0 0 1 4.2 4.2L11 9.5M9 11l-1.5 1.5a3 3 0 0 1-4.2-4.2L5 6.5'
-            }
-          />
-        </svg>
-        <span className="hidden sm:inline">{copied ? 'Скопировано' : 'Ссылка'}</span>
-      </button>
 
       {isRecording ? (
         <button
@@ -371,7 +339,7 @@ export function StageSandboxBar({
             <div
               role="menu"
               aria-label="Формат экспорта 3D-логотипа"
-              className="absolute right-0 bottom-full z-30 mb-2 min-w-[172px] rounded-xl border border-white/12 bg-[var(--bg)]/95 p-1 shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-md"
+              className="absolute right-0 bottom-full z-30 mb-2 min-w-[196px] rounded-xl border border-white/12 bg-[var(--bg)]/95 p-1 shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-md"
             >
               <button
                 type="button"
@@ -423,10 +391,36 @@ export function StageSandboxBar({
                   <span className="font-mono text-[10px] text-[var(--accent)]">60 FPS</span>
                 </button>
               )}
+              <div className="my-1 border-t border-white/10" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                disabled={isCustom}
+                onClick={() => {
+                  handleCopy();
+                  setExportOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[var(--ink)] transition-colors hover:bg-white/[0.08] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>{copied ? 'Ссылка скопирована' : 'Скопировать ссылку'}</span>
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">URL</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setExportOpen(false);
+                  onTogglePause();
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[var(--ink)] transition-colors hover:bg-white/[0.08] cursor-pointer"
+              >
+                <span>{isPaused ? 'Возобновить 3D' : 'Пауза 3D'}</span>
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">Space</span>
+              </button>
             </div>
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }
