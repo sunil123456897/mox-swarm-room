@@ -6,6 +6,7 @@ import {
   type Ref,
 } from 'react';
 import {
+  computeDepthModulation,
   createFourierEngine,
   LOOP_SAMPLES,
   MAX_FOURIER_HARMONICS,
@@ -49,6 +50,7 @@ export interface OrbitCanvasProps {
   harmonicsOverride?: number | null;
   bloatFps?: number;
   introProgress?: number | null;
+  fullContour?: boolean;
   sketchMode?: boolean;
   sketchTool?: 'draw' | 'orbit';
   onSketchStrokeCountChange?: (count: number) => void;
@@ -81,6 +83,19 @@ const FOCAL = 3.6;
 const RING_STEPS = 36;
 const SPARK_COUNT = 32;
 const MAX_BLOOM_DIM = 360;
+const DEPTH_ALPHA_BACK = 0.3;
+const DEPTH_WIDTH_BACK = 0.55;
+
+function hexWithAlpha(hex: string, alpha: number): string {
+  const clean = hex.trim();
+  if (/^#[0-9a-f]{6}$/i.test(clean)) {
+    const r = Number.parseInt(clean.slice(1, 3), 16);
+    const g = Number.parseInt(clean.slice(3, 5), 16);
+    const b = Number.parseInt(clean.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return hex;
+}
 
 // Precomputed 36-step unit circle LUT (0 per-frame trig for 3D astrolabe gimbals)
 const RING_COS = new Float32Array(RING_STEPS + 1);
@@ -165,6 +180,7 @@ export function OrbitCanvas({
   harmonicsOverride = null,
   bloatFps = 0,
   introProgress = null,
+  fullContour = false,
   sketchMode = false,
   sketchTool = 'draw',
   onSketchStrokeCountChange,
@@ -179,6 +195,8 @@ export function OrbitCanvas({
   const harmonicsRef = useRef<number | null>(harmonicsOverride);
   const bloatFpsRef = useRef<number>(bloatFps);
   const introRef = useRef<number | null>(introProgress);
+  const fullContourRef = useRef<boolean>(fullContour);
+  const introSeenRef = useRef<boolean>(introProgress !== null);
   const sketchModeRef = useRef<boolean>(sketchMode);
   const sketchToolRef = useRef<'draw' | 'orbit'>(sketchTool);
   const pausedRef = useRef(isPaused);
@@ -360,8 +378,13 @@ export function OrbitCanvas({
   }, [sketchMode]);
   useEffect(() => {
     introRef.current = introProgress;
+    if (introProgress !== null) introSeenRef.current = true;
     drawRef.current?.();
   }, [introProgress]);
+  useEffect(() => {
+    fullContourRef.current = fullContour;
+    drawRef.current?.();
+  }, [fullContour]);
 
   const finishReelCleanup = () => {
     const reel = reelRef.current;
@@ -408,6 +431,7 @@ export function OrbitCanvas({
       drawRef.current?.();
     },
     replayDraw: () => {
+      introSeenRef.current = false;
       getEngine().resetDraw(0);
       drawRef.current?.();
     },
@@ -727,11 +751,12 @@ export function OrbitCanvas({
           0,
           floorCenter.y,
           0,
-          Math.min(h - 14, floorCenter.y + sc * 0.44),
+          Math.min(h - 14, floorCenter.y + sc * 0.34),
         );
-        cachedReflGrad.addColorStop(0, cur.palette[0]);
-        cachedReflGrad.addColorStop(0.7, 'rgba(128, 227, 215, 0.04)');
-        cachedReflGrad.addColorStop(1, 'rgba(11, 14, 20, 0)');
+        cachedReflGrad.addColorStop(0, hexWithAlpha(cur.palette[0], 0.85));
+        cachedReflGrad.addColorStop(0.45, hexWithAlpha(cur.palette[0], 0.22));
+        cachedReflGrad.addColorStop(0.85, hexWithAlpha(cur.palette[0], 0));
+        cachedReflGrad.addColorStop(1, hexWithAlpha(cur.palette[0], 0));
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -770,7 +795,12 @@ export function OrbitCanvas({
 
       const skipPenUp = activeH >= 7 && !snap.isMorphing;
       const headIdx = Math.floor((((snap.phase % 1) + 1) % 1) * n);
-      const completed = reel.active || introP !== null || snap.drawProgress >= 0.999;
+      const completed =
+        reel.active ||
+        introP !== null ||
+        fullContourRef.current ||
+        introSeenRef.current ||
+        snap.drawProgress >= 0.999;
       const drawnEnd = completed ? n : Math.max(1, Math.floor(snap.drawProgress * n));
 
       // 2. Dark glass studio floor plane: elliptical pool + clean shadow (low N) OR mirrored glass reflection (sculpted 3D)
@@ -821,13 +851,13 @@ export function OrbitCanvas({
             }
             ctx.stroke();
           } else if (cachedReflGrad) {
-            // Sculpted 3D shape: crisp dark-glass mirrored reflection without clashing XZ wireframe mesh
+            // Sculpted 3D shape: quiet dark-glass mirrored reflection at full sample resolution
             ctx.strokeStyle = cachedReflGrad;
-            ctx.globalAlpha = 0.15;
-            ctx.lineWidth = 1.75;
+            ctx.globalAlpha = 0.08;
+            ctx.lineWidth = 1.25;
             ctx.beginPath();
             let penDown = false;
-            for (let s = 0; s <= drawnEnd; s += 2) {
+            for (let s = 0; s <= drawnEnd; s += 1) {
               const idx = s % n;
               if (skipPenUp && curve.penUp[idx] === 1) {
                 penDown = false;
@@ -907,8 +937,8 @@ export function OrbitCanvas({
 
       // 4. 8-Bucket Painter's Z-Sort (curve + front/back split 3D gimbal rings + articulated arm)
       const numBuckets = compact ? 4 : 8;
-      const baseLineW = compact ? 1.65 : 2.15;
-      const baseAlpha = completed ? 0.84 : 0.94;
+      const baseLineW = compact ? 1.9 : 2.65;
+      const baseAlpha = 1.0;
       const zoomWidthPow = Math.pow(zoom, 0.65);
 
       ctx.save();
@@ -971,8 +1001,9 @@ export function OrbitCanvas({
 
       for (let b = 0; b < numBuckets; b += 1) {
         const u = (b + 0.5) / numBuckets; // 0 = far, 1 = near
-        const wScale = zoomWidthPow * (0.62 + 0.62 * u);
-        const aScale = 0.34 + 0.66 * Math.pow(u, 1.35);
+        const depth = computeDepthModulation(1 - u, 0, 1, DEPTH_ALPHA_BACK, DEPTH_WIDTH_BACK);
+        const wScale = zoomWidthPow * depth.width;
+        const aScale = depth.alpha;
 
         // 4a. Back halves of 3D astrolabe rings in this depth bucket
         for (const ring of ringsToDraw) {
@@ -998,19 +1029,27 @@ export function OrbitCanvas({
           ctx.stroke();
         }
 
-        // 4b. Curve segments in this depth bucket (1 batched stroke per bucket)
+        // 4b. Curve segments in this depth bucket (1 batched continuous-polyline pass per bucket)
         ctx.strokeStyle = u > 0.52 ? cur.palette[0] : cur.palette[1];
         ctx.lineWidth = baseLineW * wScale;
         ctx.globalAlpha = baseAlpha * aScale;
         ctx.beginPath();
+        let lastRunIdx = -1;
         for (let s = 1; s <= drawnEnd; s += 1) {
           const i1 = s % n;
           const i0 = (i1 - 1 + n) % n;
-          if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) continue;
+          if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
+            lastRunIdx = -1;
+            continue;
+          }
           const zMid = (pzBuf[i0]! + pzBuf[i1]!) * 0.5;
-          if (bucketIndexOfZ(zMid) !== b) continue;
-          ctx.moveTo(pxBuf[i0]!, pyBuf[i0]!);
+          if (bucketIndexOfZ(zMid) !== b) {
+            lastRunIdx = -1;
+            continue;
+          }
+          if (lastRunIdx !== i0) ctx.moveTo(pxBuf[i0]!, pyBuf[i0]!);
           ctx.lineTo(pxBuf[i1]!, pyBuf[i1]!);
+          lastRunIdx = i1;
         }
         ctx.stroke();
 
@@ -1111,7 +1150,7 @@ export function OrbitCanvas({
         offsetY = 0,
         scaleFactor = 1,
       ) => {
-        const sStart = Math.max(0, completed ? headIdx - endBack : Math.max(0, headIdx - endBack));
+        const sStart = completed ? headIdx - endBack : Math.max(0, headIdx - endBack);
         const sEnd = headIdx - startBack;
         if (sEnd <= sStart) return;
         targetCtx.strokeStyle = color;
@@ -1312,18 +1351,27 @@ export function OrbitCanvas({
         bloomQCtx.lineCap = 'round';
         bloomQCtx.lineJoin = 'round';
 
-        // Emissive near-curve segments + hot comet onto quarter-res bloomQ
+        // Emissive front-plane curve + hot comet onto quarter-res bloomQ (continuous s+=1 runs prevent beaded dots)
+        const bloomZMax = zMin + (zMax - zMin) * 0.4;
         bloomQCtx.strokeStyle = cur.palette[0];
-        bloomQCtx.lineWidth = Math.max(1.5, 3.2 * sx);
-        bloomQCtx.globalAlpha = 0.52;
+        bloomQCtx.lineWidth = Math.max(1.8, 3.6 * sx);
+        bloomQCtx.globalAlpha = 0.44;
         bloomQCtx.beginPath();
-        for (let s = 1; s <= drawnEnd; s += 2) {
+        let bloomLastIdx = -1;
+        for (let s = 1; s <= drawnEnd; s += 1) {
           const i1 = s % n;
           const i0 = (i1 - 1 + n) % n;
-          if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) continue;
-          if (pzBuf[i1]! > (zMin + zMax) * 0.5 + 0.08) continue;
-          bloomQCtx.moveTo(pxBuf[i0]! * sx, pyBuf[i0]! * sy);
+          if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
+            bloomLastIdx = -1;
+            continue;
+          }
+          if ((pzBuf[i0]! + pzBuf[i1]!) * 0.5 > bloomZMax) {
+            bloomLastIdx = -1;
+            continue;
+          }
+          if (bloomLastIdx !== i0) bloomQCtx.moveTo(pxBuf[i0]! * sx, pyBuf[i0]! * sy);
           bloomQCtx.lineTo(pxBuf[i1]! * sx, pyBuf[i1]! * sy);
+          bloomLastIdx = i1;
         }
         bloomQCtx.stroke();
 
@@ -1344,8 +1392,8 @@ export function OrbitCanvas({
         bloomECtx.drawImage(bloomQ, 0, 0, bloomEW, bloomEH);
 
         // Composite dual-pass HDR bloom onto main canvas with slop/collapsed alpha cap
-        const qAlpha = isSlop || isCollapsed ? 0.26 : 0.4;
-        const eAlpha = isSlop || isCollapsed ? 0.14 : 0.22;
+        const qAlpha = isSlop || isCollapsed ? 0.24 : 0.34;
+        const eAlpha = isSlop || isCollapsed ? 0.14 : 0.24;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.imageSmoothingEnabled = true;

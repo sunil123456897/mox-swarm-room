@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildLogoSvgMarkup } from '../../lib/exportLogo';
 import { splitLocalSubpaths } from '../../lib/svgImport';
 import {
+  computeDepthModulation,
   computeShapeFourier3D,
   createFourierEngine,
   evalFourierCurveBuffers3D,
@@ -14,6 +15,7 @@ import {
 import {
   clearCustomShapes,
   getCustomShapeMeta,
+  getShapePolylines,
   isCustomShapeKey,
   normalizeLogoText,
   registerCustomShape,
@@ -372,5 +374,45 @@ describe('fourierEngine 3D circular astrolabe & phase-aligned morph', () => {
     expect(split[0]![0]).toEqual([0, 0]);
     expect(split[0]![split[0]!.length - 1]).toEqual([0, 0]);
     expect(split[1]).toHaveLength(3);
+  });
+
+  it('modulates depth monotonically from front (alpha=1, width=1) to back (0.3, 0.55) and separates MOX glyph bboxes', () => {
+    const front = computeDepthModulation(-0.4, -0.4, 0.4, 0.3, 0.55);
+    const mid = computeDepthModulation(0, -0.4, 0.4, 0.3, 0.55);
+    const back = computeDepthModulation(0.4, -0.4, 0.4, 0.3, 0.55);
+    expect(front.t).toBeCloseTo(0, 6);
+    expect(front.alpha).toBeCloseTo(1.0, 6);
+    expect(front.width).toBeCloseTo(1.0, 6);
+
+    expect(back.t).toBeCloseTo(1.0, 6);
+    expect(back.alpha).toBeCloseTo(0.3, 6);
+    expect(back.width).toBeCloseTo(0.55, 6);
+
+    expect(mid.alpha).toBeGreaterThan(back.alpha);
+    expect(mid.alpha).toBeLessThan(front.alpha);
+    expect(mid.width).toBeGreaterThan(back.width);
+    expect(mid.width).toBeLessThan(front.width);
+
+    // Clamping + degenerate span safety
+    expect(computeDepthModulation(-99, -0.4, 0.4).alpha).toBeCloseTo(1.0, 6);
+    expect(computeDepthModulation(99, -0.4, 0.4).alpha).toBeCloseTo(0.3, 6);
+    expect(Number.isFinite(computeDepthModulation(0, 0, 0).alpha)).toBe(true);
+
+    // MOX yields 3 disjoint glyph polylines (M, O, X)
+    const glyphs = getShapePolylines('MOX', 1.2);
+    expect(glyphs.map((g) => g.char)).toEqual(['M', 'O', 'X']);
+    const xRanges = glyphs.map((g) => {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (const poly of g.polylines) {
+        for (const [px] of poly) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+        }
+      }
+      return [minX, maxX] as const;
+    });
+    expect(xRanges[0]![1]).toBeLessThan(xRanges[1]![0]);
+    expect(xRanges[1]![1]).toBeLessThan(xRanges[2]![0]);
   });
 });

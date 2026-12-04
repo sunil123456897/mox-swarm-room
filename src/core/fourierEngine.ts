@@ -13,6 +13,23 @@ export const MAX_FOURIER_HARMONICS = 512;
 export const LOOP_SAMPLES = 768;
 const MAX_DFT_FREQ = 256;
 const TAU = Math.PI * 2;
+
+export function computeDepthModulation(
+  z: number,
+  zMin: number,
+  zMax: number,
+  alphaBack = 0.3,
+  widthBack = 0.55,
+): { readonly t: number; readonly alpha: number; readonly width: number } {
+  const span = Math.max(1e-5, zMax - zMin);
+  const t = Math.max(0, Math.min(1, (z - zMin) / span));
+  const near = 1 - t;
+  return {
+    t,
+    alpha: alphaBack + (1 - alphaBack) * Math.pow(near, 1.55),
+    width: widthBack + (1 - widthBack) * near,
+  };
+}
 const BASE_CYCLES_PER_SEC = 0.165;
 const INITIAL_DRAW_PROGRESS = 0.24;
 const MORPH_DURATION_SEC = 0.85;

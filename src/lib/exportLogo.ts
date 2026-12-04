@@ -1,4 +1,5 @@
 import {
+  computeDepthModulation,
   computeShapeFourier3D,
   evalFourierCurveBuffers3D,
   MAX_FOURIER_HARMONICS,
@@ -248,14 +249,14 @@ export function exportLogoPng(
         0,
         floorCenter.y,
         0,
-        Math.min(PNG_HEIGHT - 68, floorCenter.y + 165),
+        Math.min(PNG_HEIGHT - 68, floorCenter.y + 135),
       );
-      reflGrad.addColorStop(0, 'rgba(128, 227, 215, 0.18)');
-      reflGrad.addColorStop(0.65, 'rgba(128, 227, 215, 0.05)');
+      reflGrad.addColorStop(0, 'rgba(128, 227, 215, 0.08)');
+      reflGrad.addColorStop(0.5, 'rgba(128, 227, 215, 0.02)');
       reflGrad.addColorStop(1, 'rgba(128, 227, 215, 0)');
       ctx.save();
       ctx.strokeStyle = reflGrad;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 1.5;
       traceFace(ctx, false, 1, true);
       ctx.stroke();
       traceFace(ctx, true, 1, true);
@@ -263,11 +264,14 @@ export function exportLogoPng(
       ctx.restore();
     }
 
-    // Back 3D plane (depth-dimmed cool teal)
+    const backDepth = computeDepthModulation(1, 0, 1);
+    const frontDepth = computeDepthModulation(0, 0, 1);
+
+    // Back 3D plane (depth-dimmed matching OrbitCanvas DEPTH_ALPHA_BACK / DEPTH_WIDTH_BACK)
     ctx.save();
     ctx.strokeStyle = palette[1];
-    ctx.lineWidth = 2.8;
-    ctx.globalAlpha = 0.44;
+    ctx.lineWidth = 4.4 * backDepth.width;
+    ctx.globalAlpha = backDepth.alpha;
     traceFace(ctx, false, 1, false);
     ctx.stroke();
     ctx.restore();
@@ -275,8 +279,8 @@ export function exportLogoPng(
     // Front 3D plane + bright specular white-mint core
     ctx.save();
     ctx.strokeStyle = palette[0];
-    ctx.lineWidth = 4.4;
-    ctx.globalAlpha = 0.96;
+    ctx.lineWidth = 4.4 * frontDepth.width;
+    ctx.globalAlpha = frontDepth.alpha;
     traceFace(ctx, true, 1, false);
     ctx.stroke();
     ctx.strokeStyle = '#e6fffa';
@@ -285,23 +289,17 @@ export function exportLogoPng(
     ctx.stroke();
     ctx.restore();
 
-    // Dual-buffer bilinear HDR bloom matching live studio optics
+    // Dual-buffer bilinear HDR bloom on front plane only (matching live studio optics)
     compositeDualBloom(ctx, (qCtx, scale) => {
-      qCtx.strokeStyle = palette[1];
-      qCtx.lineWidth = 2.5;
-      qCtx.globalAlpha = 0.28;
-      traceFace(qCtx, false, scale, false);
-      qCtx.stroke();
-
       qCtx.strokeStyle = palette[0];
       qCtx.lineWidth = 4.2;
-      qCtx.globalAlpha = 0.95;
+      qCtx.globalAlpha = 0.82;
       traceFace(qCtx, true, scale, false);
       qCtx.stroke();
 
       qCtx.strokeStyle = '#ffffff';
       qCtx.lineWidth = 1.8;
-      qCtx.globalAlpha = 0.72;
+      qCtx.globalAlpha = 0.68;
       qCtx.stroke();
     });
 
@@ -345,15 +343,15 @@ export function exportLogoPng(
       0,
       floorCenter.y,
       0,
-      Math.min(PNG_HEIGHT - 68, floorCenter.y + 165),
+      Math.min(PNG_HEIGHT - 68, floorCenter.y + 135),
     );
-    reflGrad.addColorStop(0, 'rgba(128, 227, 215, 0.18)');
-    reflGrad.addColorStop(0.65, 'rgba(128, 227, 215, 0.05)');
+    reflGrad.addColorStop(0, 'rgba(128, 227, 215, 0.08)');
+    reflGrad.addColorStop(0.5, 'rgba(128, 227, 215, 0.02)');
     reflGrad.addColorStop(1, 'rgba(128, 227, 215, 0)');
 
     ctx.save();
     ctx.strokeStyle = reflGrad;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     let down = false;
     for (let i = 0; i <= n; i += 1) {
@@ -375,27 +373,36 @@ export function exportLogoPng(
     ctx.restore();
   }
 
-  const bands = 4;
+  const bands = 8;
   for (let b = 0; b < bands; b += 1) {
     const u = (b + 0.5) / bands;
-    const lw = 2.6 + 1.8 * u;
-    const alpha = 0.4 + 0.58 * u;
-    const color = u > 0.5 ? palette[0] : palette[1];
+    const depth = computeDepthModulation(1 - u, 0, 1);
+    const lw = 4.4 * depth.width;
+    const alpha = depth.alpha;
+    const color = u > 0.52 ? palette[0] : palette[1];
 
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = lw;
     ctx.globalAlpha = alpha;
     ctx.beginPath();
+    let lastRun = -1;
     for (let i = 1; i <= n; i += 1) {
       const i1 = i % n;
       const i0 = (i1 - 1 + n) % n;
-      if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) continue;
+      if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
+        lastRun = -1;
+        continue;
+      }
       const zMid = (pz[i0]! + pz[i1]!) * 0.5;
       const bi = Math.min(bands - 1, Math.max(0, Math.floor((zMax - zMid) * invSpan * bands)));
-      if (bi !== b) continue;
-      ctx.moveTo(px[i0]!, py[i0]!);
+      if (bi !== b) {
+        lastRun = -1;
+        continue;
+      }
+      if (lastRun !== i0) ctx.moveTo(px[i0]!, py[i0]!);
       ctx.lineTo(px[i1]!, py[i1]!);
+      lastRun = i1;
     }
     ctx.stroke();
     if (b === bands - 1) {
@@ -407,17 +414,27 @@ export function exportLogoPng(
     ctx.restore();
   }
 
+  const bloomZMax = zMin + (zMax - zMin) * 0.4;
   compositeDualBloom(ctx, (qCtx, scale) => {
     qCtx.strokeStyle = palette[0];
-    qCtx.lineWidth = 3.2;
-    qCtx.globalAlpha = 0.72;
+    qCtx.lineWidth = 3.4;
+    qCtx.globalAlpha = 0.64;
     qCtx.beginPath();
+    let bloomRun = -1;
     for (let i = 1; i <= n; i += 1) {
       const i1 = i % n;
       const i0 = (i1 - 1 + n) % n;
-      if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) continue;
-      qCtx.moveTo(px[i0]! * scale, py[i0]! * scale);
+      if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
+        bloomRun = -1;
+        continue;
+      }
+      if ((pz[i0]! + pz[i1]!) * 0.5 > bloomZMax) {
+        bloomRun = -1;
+        continue;
+      }
+      if (bloomRun !== i0) qCtx.moveTo(px[i0]! * scale, py[i0]! * scale);
       qCtx.lineTo(px[i1]! * scale, py[i1]! * scale);
+      bloomRun = i1;
     }
     qCtx.stroke();
   });

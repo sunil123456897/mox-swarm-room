@@ -530,6 +530,7 @@ export function LiveStagePanel({
           harmonicsOverride={sandboxLive ? harmonics : null}
           bloatFps={deepLinkActive ? 0 : (cue.bloatFps ?? 0)}
           introProgress={introProgress}
+          fullContour={sandboxUnlocked}
           sketchMode={sketchMode}
           sketchTool={sketchTool}
           onSketchStrokeCountChange={setSketchStrokeCount}
