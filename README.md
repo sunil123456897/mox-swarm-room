@@ -22,7 +22,7 @@
 - **Сборка, стили и шрифты:** Vite (`base: './'`) + Tailwind CSS v4 + локальные шрифты `@fontsource/onest` (кириллица), `Inter`, `JetBrains Mono` + Prettier
 - **3D-логотип и кино-оптика:** Unified 3D Circular Fourier Astrolabe (`fourierEngine.ts`, `glassExtrusion.ts`: `K=256 / N=512`, фазово-выровненный 3D-морфинг, локальная глубина граней, стеклянная экструзия через `faceTwin`, 8-бакетный Z-Sort и Dual-Buffer HDR-bloom на 2D Canvas без WebGL) + векторный `<path>` Figma SVG и чистый `1600×900` 3D PNG / `PNG α`
 - **Звук:** Procedural Web Audio API (выключен по умолчанию, раздельные синтезированные голоса 4 моделей, без внешних аудиофайлов и CDN)
-- **AI-процесс и приёмка:** `Antigravity` IDE · `Gemini 4` (сборка `/swarm` и выполнение спецификации v10) · `Claude Opus 5.5 (High)` (аудит `v4 -> v5`) · перекрёстная машинная и визуальная приёмка агентом-оркестратором с «холодными» проверками
+- **AI-процесс и приёмка:** `Antigravity` IDE · `Gemini 4` (сборка `/swarm`) · `Claude Opus 5.5 (High)` (аудит `v4 -> v5`, спецификация и перепроверка фаз v10) · исполнитель-агент v10 под машинной и визуальной приёмкой с «холодными» проверками
 - **Тестирование и деплой:** Vitest (`45` тестов в `5` наборах: полный обход `3^5 = 243` траекторий, `CANONICAL_ENDING_PATHS`, точность и монотонность Фурье `fidelity.test.ts`, проверка темпа `chatPacing.test.ts`, симметрия `faceTwin`, `glyphIds`, санитизация `stageCue`, инварианты физики и SVG) + GitHub Actions → GitHub Pages
 
 ## Локальный запуск
