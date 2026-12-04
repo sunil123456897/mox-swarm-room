@@ -176,4 +176,38 @@ describe('scenarioScript & siteContent integrity', () => {
     expect(hookRendered.length).toBeLessThanOrEqual(110);
     expect(hookRendered.toLowerCase()).not.toContain('рой');
   });
+
+  it('caps [SYSTEM] lines <= 15, keeps every line <= 110 chars, ends beats with punchlines, and links all 3 reasons', () => {
+    const allMessages = [
+      ...ACTS.flatMap((act) => [...act.opening, ...act.choices.flatMap((c) => c.reactions)]),
+      ...Object.values(ENDINGS).flatMap((ending) => ending.closing),
+      ...Object.values(CHAOS_REACTIONS).flatMap((scenes) => scenes.flat()),
+      ...SANDBOX_WORD_TRIGGERS.map((t) => t.message),
+      ...Object.values(CHAOS_SPAM_REACTIONS).flat(),
+    ];
+
+    const systemMsgs = allMessages.filter((m) => m.sender === 'system');
+    expect(systemMsgs.length).toBeLessThanOrEqual(15);
+
+    for (const msg of allMessages) {
+      const rendered = msg.text.replace(/^\[SYSTEM\]\s*/i, '');
+      expect(rendered.length, `${msg.id} > 110 chars`).toBeLessThanOrEqual(110);
+    }
+
+    for (const act of ACTS) {
+      expect(act.opening.at(-1)?.sender, `act ${act.index} opening ends non-system`).not.toBe(
+        'system',
+      );
+      for (const ch of act.choices) {
+        expect(ch.userText.length, `${ch.id} userText <= 110`).toBeLessThanOrEqual(110);
+        expect(ch.reactions.at(-1)?.sender, `${ch.id} ends non-system`).not.toBe('system');
+      }
+    }
+
+    expect(THREE_REASONS).toHaveLength(3);
+    for (const reason of THREE_REASONS) {
+      expect(reason.text.length).toBeGreaterThan(25);
+      expect(reason.url).toMatch(/^https:\/\/github\.com\//);
+    }
+  });
 });

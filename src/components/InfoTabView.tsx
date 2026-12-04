@@ -156,13 +156,24 @@ export function InfoTabView({ tab, scrollToProofsKey = 0 }: InfoTabViewProps) {
           <ol className="mt-3 space-y-2.5">
             {THREE_REASONS.map((reason, idx) => (
               <li
-                key={reason}
+                key={reason.url}
                 className="flex gap-3 max-w-[68ch] text-sm leading-relaxed text-[var(--ink)]"
               >
                 <span className="pt-0.5 font-mono text-xs font-medium text-[var(--accent)] tabular-nums">
                   0{idx + 1}
                 </span>
-                <span>{reason}</span>
+                <span>
+                  {reason.text}{' '}
+                  <a
+                    href={reason.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-[var(--accent)]"
+                  >
+                    <span>{reason.proofLabel}</span>
+                    <ExternalIcon />
+                  </a>
+                </span>
               </li>
             ))}
           </ol>

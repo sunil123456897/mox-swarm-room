@@ -395,14 +395,24 @@ export function SwarmChatPanel({
                 {projection.ending.verdict}
               </p>
               {projection.ending.id === 'studio_ship' ? (
-                <ul className="space-y-1.5 text-xs leading-snug text-[var(--ink)]">
+                <ul className="space-y-2 text-xs leading-snug text-[var(--ink)]">
                   {THREE_REASONS.map((reason) => (
-                    <li key={reason} className="flex gap-2">
+                    <li key={reason.url} className="flex gap-2">
                       <span
                         className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
                         aria-hidden="true"
                       />
-                      <span>{reason}</span>
+                      <span>
+                        {reason.text}{' '}
+                        <a
+                          href={reason.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono text-[11px] text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-2 hover:decoration-[var(--accent)]"
+                        >
+                          {reason.proofLabel} ↗
+                        </a>
+                      </span>
                     </li>
                   ))}
                 </ul>

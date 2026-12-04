@@ -10,10 +10,28 @@ export const AUTHOR = {
   repoUrl: 'https://github.com/sunil123456897/mox-swarm-room',
 } as const;
 
-export const THREE_REASONS: readonly string[] = [
-  'Управляю несколькими ИИ как командой под жёсткий контракт, а не прошу «сделай красиво».',
-  '2+ года в enterprise QA и аллергия на фальшь: не верю модели на слово, пока автотест, типы и живой экран не подтвердили результат.',
-  'Довожу открытый бриф до законченного публичного продукта — от отсечения лишнего до CI/CD и утилитарного экспорта.',
+export interface AuthorReason {
+  readonly text: string;
+  readonly proofLabel: string;
+  readonly url: string;
+}
+
+export const THREE_REASONS: readonly AuthorReason[] = [
+  {
+    text: 'Управляю ИИ под жёсткий контракт: 243 ветки автомата и 3D Фурье-движок (0.18% RMS) без WebGL и заглушек.',
+    proofLabel: 'Perevod3 · 79 тестов, strict TS',
+    url: 'https://github.com/sunil123456897/Perevod3',
+  },
+  {
+    text: '2+ года в enterprise QA — проверяю диффы модельных правок автотестами, линтерами и живым экраном без it.skip.',
+    proofLabel: 'Exel_otchet · 1369 pytest, mypy --strict',
+    url: 'https://github.com/sunil123456897/Exel_otchet',
+  },
+  {
+    text: 'Довожу сложные задачи до независимой приёмки: улучшил оценку C_89 у Теренса Тао, решение принято в main.',
+    proofLabel: 'teorth/optimizationproblems#460',
+    url: 'https://github.com/teorth/optimizationproblems/pull/460',
+  },
 ];
 
 export const VERIFIED_PROOFS: readonly VerifiedProof[] = [
