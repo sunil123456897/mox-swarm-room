@@ -91,14 +91,14 @@ export function StageHeader({
       </div>
 
       {deepLinkActive ? (
-        <div className="shrink-0 font-mono text-[11px] font-medium tracking-[0.08em] text-[var(--accent)]">
-          STUDIO · SANDBOX
+        <div className="shrink-0 font-mono text-[11px] font-medium tracking-[0.04em] text-[var(--accent)]">
+          3D-студия · Песочница
         </div>
       ) : cue.stabilityOverride === 'hidden' || introActive ? null : cue.stabilityOverride ===
         'nan' ? (
         <div className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-rose-500/60 bg-rose-950/60 px-2.5 py-1 font-mono text-xs font-medium text-rose-200 tabular-nums">
-          <span>NaN%</span>
-          <span className="text-rose-300/90">· ERR</span>
+          <span>Стабильность NaN%</span>
+          <span className="text-rose-300/90">· Сбой</span>
         </div>
       ) : cue.stabilityOverride === 'sticker_ok' ? (
         <div className="relative shrink-0 inline-flex items-center gap-2 rounded-md border border-rose-500/45 bg-rose-950/40 px-2.5 py-1 text-xs">
@@ -111,12 +111,13 @@ export function StageHeader({
           </span>
         </div>
       ) : (
-        <div className="shrink-0 inline-flex items-baseline gap-2 text-xs">
+        <div className="shrink-0 inline-flex items-baseline gap-1.5 text-xs">
+          <span className="text-[11px] text-[var(--ink-muted)]">Стабильность</span>
           <span className="font-mono text-sm font-semibold text-[var(--ink)] tabular-nums">
             {build.stabilityScore}%
           </span>
           <span className="hidden font-mono text-[11px] text-[var(--ink-muted)] sm:inline">
-            {build.statusTag}
+            · {build.statusTag}
           </span>
         </div>
       )}

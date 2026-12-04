@@ -38,6 +38,8 @@ const ACT_SHORT_TITLES = [
   'Финальный релиз',
 ] as const;
 
+const CAST_AGENTS = [AGENTS.gpt, AGENTS.claude, AGENTS.gemini, AGENTS.grok] as const;
+
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
   typeof window.matchMedia === 'function' &&
@@ -180,22 +182,53 @@ export function SwarmChatPanel({
           </nav>
           <button
             type="button"
-            title="Скорость сообщений"
-            aria-label="Скорость сообщений"
+            title="Переключить скорость сообщений"
+            aria-label={`Скорость ${speed}×`}
             aria-pressed={speed === 2}
             onClick={onToggleSpeed}
-            className={`inline-flex h-7 items-center justify-center rounded px-1.5 font-mono text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+            className={`inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded px-1.5 font-mono text-[11px] font-medium tabular-nums transition-colors cursor-pointer ${
               speed === 2
                 ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
                 : 'text-[var(--ink-muted)] hover:bg-white/[0.05] hover:text-[var(--ink)]'
             }`}
           >
-            {speed}×
+            Скорость {speed}×
           </button>
         </div>
         <span title={actFullTitle} className="min-w-0 truncate text-xs text-[var(--ink-muted)]">
           {actTitle}
         </span>
+      </div>
+
+      <div
+        aria-label="Участники комнаты"
+        className="shrink-0 border-b border-white/[0.06] bg-white/[0.02]"
+      >
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 lg:hidden">
+          {CAST_AGENTS.map((agent) => (
+            <div key={agent.id} className="flex min-w-0 items-center gap-1.5 text-[11px]">
+              <span
+                className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: agent.color }}
+                aria-hidden="true"
+              />
+              <span className="truncate font-medium text-[var(--ink)]">{agent.name}</span>
+            </div>
+          ))}
+        </div>
+        <div className="hidden lg:flex lg:flex-col lg:gap-1 lg:px-4 lg:py-2">
+          {CAST_AGENTS.map((agent) => (
+            <div key={agent.id} className="flex min-w-0 items-center gap-2 text-xs leading-tight">
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: agent.color }}
+                aria-hidden="true"
+              />
+              <span className="shrink-0 font-semibold text-[var(--ink)]">{agent.name}</span>
+              <span className="truncate text-[var(--ink-muted)]">— {agent.role}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div
@@ -216,19 +249,20 @@ export function SwarmChatPanel({
       >
         {projection.visibleMessages.map((msg) => {
           if (msg.sender === 'system') {
+            const displayText = msg.text.replace(/^\[SYSTEM\]\s*/i, '');
             const toneClass =
               msg.tone === 'ban' || msg.tone === 'error'
-                ? 'border-rose-500/40 bg-rose-950/35 text-rose-200'
+                ? 'border-l-2 border-rose-400/70 bg-rose-950/25 pl-2.5 pr-2 py-1 rounded-r text-rose-200'
                 : msg.tone === 'success'
-                  ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]';
+                  ? 'border-l-2 border-emerald-400/70 bg-emerald-950/20 pl-2.5 pr-2 py-1 rounded-r text-emerald-200'
+                  : 'border-l-2 border-white/20 pl-2.5 py-0.5 text-[var(--ink-muted)]';
             return (
               <div
                 key={msg.id}
-                className={`msg-enter rounded-md border px-3 py-1.5 font-mono text-xs leading-relaxed select-text ${toneClass}`}
+                className={`msg-enter font-mono text-xs leading-relaxed select-text ${toneClass}`}
               >
                 <StreamingText
-                  text={msg.text}
+                  text={displayText}
                   active={streamingMsg?.id === msg.id}
                   durationMs={streamingMsg?.id === msg.id ? streamingMsg.durationMs : 0}
                   onComplete={() => onStreamComplete(msg.id)}
@@ -279,8 +313,8 @@ export function SwarmChatPanel({
 
         {deepLinkActive && (
           <div className="msg-enter rounded-lg border border-[var(--accent-border)]/70 bg-[var(--accent-soft)]/35 px-3 py-2 text-xs leading-snug text-[var(--ink)]/90 space-y-1">
-            <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--accent)]">
-              STUDIO · SANDBOX
+            <p className="font-mono text-[11px] tracking-[0.04em] text-[var(--accent)]">
+              3D-студия · Песочница
             </p>
             <p>
               Открыт прямой режим 3D-песочницы: вращайте сцену, вводите любое слово или меняйте N.
@@ -304,7 +338,7 @@ export function SwarmChatPanel({
               aria-hidden="true"
             />
             <span className="font-medium text-[var(--ink)]/85">
-              {isAgent(projection.nextSpeaker) ? AGENTS[projection.nextSpeaker].name : 'SYSTEM'}
+              {isAgent(projection.nextSpeaker) ? AGENTS[projection.nextSpeaker].name : 'Система'}
             </span>
             <span className="inline-flex items-center gap-1" aria-hidden="true">
               <span className="typing-dot inline-block h-1.5 w-1.5 rounded-full bg-[var(--ink-muted)]" />

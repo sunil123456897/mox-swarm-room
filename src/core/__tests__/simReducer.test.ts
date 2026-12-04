@@ -455,4 +455,29 @@ describe('simReducer', () => {
     expect(all.unlockedEndings).toEqual(ENDING_IDS);
     expect(simReducer(all, { type: 'UNLOCK_ALL_ENDINGS' })).toBe(all);
   });
+
+  it('uses human-readable Russian statusTag labels without English jargon across all acts and endings', () => {
+    const englishTagRe =
+      /\b(CLEANUP|SLOP|STUDIO|AUSTERE|COLLAPSED|PHYSICS|CORE|PROOFS|SABOTAGE|ESCALATED|UNSTABLE|VERIFIED|UNVERIFIED|SHIPPED|GROK|CHAOS|ERR)\b/i;
+
+    const tags = [
+      projectSim(createInitialState()).build.statusTag,
+      deriveBuildState(INITIAL_METRICS, 0, null, [], { themeOverride: 'slop' }).statusTag,
+      projectSim(playIntents(['spec'])).build.statusTag,
+      projectSim(playIntents(['slop'])).build.statusTag,
+      projectSim(playIntents(['sabotage'])).build.statusTag,
+      projectSim(playIntents(['spec', 'chaos'])).build.statusTag,
+      projectSim(playIntents(['spec', 'spec'])).build.statusTag,
+      projectSim(playIntents(['spec', 'spec', 'spec'])).build.statusTag,
+      projectSim(playIntents(['spec', 'spec', 'spec', 'spec'])).build.statusTag,
+      ...ENDING_IDS.map(
+        (id) => projectSim(playChoiceIndices(findSequenceForEnding(id))).build.statusTag,
+      ),
+    ];
+
+    for (const tag of tags) {
+      expect(tag.length).toBeGreaterThan(3);
+      expect(tag).not.toMatch(englishTagRe);
+    }
+  });
 });

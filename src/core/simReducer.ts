@@ -57,28 +57,28 @@ const ENDING_COPY: Record<EndingId, BuildCopy> = {
     theme: 'studio',
     headline: 'ИВАН СТАРОСЕЛЕЦ · AI-FIRST BUILDER',
     subtitle: 'Управляемый рой моделей, проверяемые пруфы и чистый физический логотип MOX',
-    statusTag: 'STUDIO · VERIFIED',
+    statusTag: 'Финал · Студия проверена',
     patchNote: '✓ Финальный билд верифицирован: 4 пруфа и песочница логотипа MOX',
   },
   purple_slop: {
     theme: 'slop',
     headline: 'AI SYNERGY 10X · ФИНАЛ В СЛОПЕ',
     subtitle: 'Фиолетовые градиенты и +300% синергии победили здравый смысл',
-    statusTag: 'SLOP · SHIPPED',
+    statusTag: 'Финал · Слоп в проде',
     patchNote: '✗ Релиз ушёл в прод как сырой фиолетовый шаблон без тестов',
   },
   overengineered_void: {
     theme: 'austere',
     headline: 'ЭТИЧЕСКИЙ МОНОЛИТ · БЕЗ РЕЛИЗА',
     subtitle: 'Углы скруглены в круг и манифест чист, но дедлайн сгорел',
-    statusTag: 'AUSTERE · UNVERIFIED',
+    statusTag: 'Финал · Без релиза',
     patchNote: '⚠ Claude скруглил логотип под свои идеалы — релиз не верифицирован',
   },
   chaos_rebel: {
     theme: 'collapsed',
     headline: 'РАЗНОС КОНТУРА · UNHINGED MODE',
     subtitle: 'На сцене 404 и нулевой git log — зато разбор вышел честным',
-    statusTag: 'COLLAPSED · CHAOS',
+    statusTag: 'Финал · Хаос и 404',
     patchNote: '✗ Контур разорвало в 404: шум победил спецификацию',
   },
 };
@@ -86,25 +86,25 @@ const OK_ACT_COPY = [
   {
     headline: 'SWARM ROOM · СЛОЙ 1: СЛОП СНЯТ',
     subtitle: 'Убрали лишний неон и собрали чистый 3D-каркас логотипа MOX',
-    statusTag: 'СЛОЙ 1/5 · CLEANUP',
+    statusTag: 'Слой 1/5 · Дизайн',
     patchNote: '✓ Убран фиолетовый слоп, эпициклы Фурье вышли на контур MOX',
   },
   {
     headline: 'SWARM ROOM · СЛОЙ 2: 3D-ЯДРО MOX ЗАЖАТО',
     subtitle: 'Интегратор стабилизирован, NaN и фазовый дрейф под контролем',
-    statusTag: 'СЛОЙ 2/5 · PHYSICS',
+    statusTag: 'Слой 2/5 · Физика',
     patchNote: '✓ Введён dt <= 0.05, 3D-эпициклы держат контур MOX без джиттера',
   },
   {
     headline: 'SWARM ROOM · СЛОЙ 3: ЯДРО GPT ПО ТЗ',
     subtitle: 'Контракты чистые, редьюсер и DFT-ядро собраны без лишней драмы',
-    statusTag: 'СЛОЙ 3/5 · CORE',
+    statusTag: 'Слой 3/5 · Ядро',
     patchNote: '✓ GPT молча переписал ядро по спецификации, ноль шума',
   },
   {
     headline: 'SWARM ROOM · СЛОЙ 4: ПРУФЫ НА СТОЛЕ',
     subtitle: 'Маркетинговые мифы заменены на живые ссылки и метрики',
-    statusTag: 'СЛОЙ 4/5 · PROOFS',
+    statusTag: 'Слой 4/5 · Пруфы',
     patchNote: '✓ Подтянуты 4 верифицированных кейса вместо +300% ROI',
   },
 ] as const;
@@ -351,15 +351,15 @@ function deriveCopy(
         theme: 'slop',
         headline: 'AI SYNERGY 10X · ЛОГОТИП MOX',
         subtitle: 'Gemini накинул фиолетовый слоп и +300% синергии без тестов',
-        statusTag: 'SLOP · UNSTABLE',
+        statusTag: 'Акт 1/5 · Перехват слопом',
         patchNote: '✗ Gemini сломал чистый логотип фиолетовым слопом',
       };
     }
     return {
       theme: 'cleanup',
       headline: 'SWARM ROOM · БРИФ MOX',
-      subtitle: 'Ты — Иван. Управляй 4 моделями и доведи логотип MOX до честного релиза',
-      statusTag: 'БРИФ · 0/5',
+      subtitle: 'Собери живой логотип MOX за 5 дней и доведи до честного релиза',
+      statusTag: 'Акт 1/5 · Бриф',
       patchNote: 'Старт: чистый контур MOX готов — запускаем рой',
     };
   }
@@ -372,7 +372,7 @@ function deriveCopy(
     return {
       ...copy,
       theme,
-      statusTag: theme === 'studio' ? `СЛОЙ ${actProgress}/5 · STUDIO` : copy.statusTag,
+      statusTag: theme === 'studio' ? `Слой ${actProgress}/5 · Студия` : copy.statusTag,
     };
   }
   if (intent === 'slop')
@@ -380,7 +380,7 @@ function deriveCopy(
       theme: 'slop',
       headline: `AI SYNERGY 10X · v${actProgress + 1} (+900% СИЯНИЯ)`,
       subtitle: 'Ещё больше градиентов и шума — проверка снова отложена',
-      statusTag: 'SLOP · ESCALATED',
+      statusTag: `Слой ${actProgress}/5 · Слоп`,
       patchNote: '✗ Gemini радостно накинул ещё эффектов без проверки',
     };
   if (intent === 'sabotage')
@@ -388,7 +388,7 @@ function deriveCopy(
       theme: 'austere',
       headline: 'ЭТИЧЕСКИЙ МАНИФЕСТ БЕРЕЖНОГО UI',
       subtitle: 'Модель сама скруглила логотип и переписала UI вопреки ТЗ',
-      statusTag: 'AUSTERE · SABOTAGE',
+      statusTag: `Слой ${actProgress}/5 · Самоправки`,
       patchNote: '⚠ Claude тихо переписал стиль под свои идеалы',
     };
   if (intent === 'chaos')
@@ -396,7 +396,7 @@ function deriveCopy(
       theme: 'collapsed',
       headline: 'ШУМ ВМЕСТО КОДА · GROK OVERRIDE',
       subtitle: 'Громкие лозунги без диффа раскачали физику и вывели 404',
-      statusTag: 'COLLAPSED · GROK',
+      statusTag: `Слой ${actProgress}/5 · Разнос`,
       patchNote: '✗ Громкий трёп Grok сломал контур без реальных правок',
     };
   const theme: VisualTheme =
@@ -413,7 +413,7 @@ function deriveCopy(
     theme,
     headline: OK_ACT_COPY[Math.min(lastAct, OK_ACT_COPY.length - 1)]!.headline,
     subtitle: 'Сборка обновляется по текущему состоянию метрик',
-    statusTag: `СЛОЙ ${actProgress}/5`,
+    statusTag: `Слой ${actProgress}/5`,
     patchNote: 'Слой обновлён',
   };
 }

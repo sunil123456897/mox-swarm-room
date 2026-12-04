@@ -1168,32 +1168,95 @@ export function OrbitCanvas({
         offsetX = 0,
         offsetY = 0,
         scaleFactor = 1,
+        frontOnly = false,
       ) => {
         const sStart = completed ? headIdx - endBack : Math.max(0, headIdx - endBack);
         const sEnd = headIdx - startBack;
         if (sEnd <= sStart) return;
-        targetCtx.strokeStyle = color;
-        targetCtx.lineWidth = lw * scaleFactor;
-        targetCtx.globalAlpha = alpha;
-        targetCtx.beginPath();
-        let down = false;
-        for (let s = sStart; s <= sEnd; s += 1) {
-          const idx = ((s % n) + n) % n;
-          if (!completed && s < 0) continue;
-          if (skipPenUp && curve.penUp[idx] === 1) {
-            down = false;
-            continue;
+
+        if (frontOnly) {
+          targetCtx.strokeStyle = color;
+          targetCtx.lineWidth = lw * scaleFactor;
+          targetCtx.globalAlpha = alpha;
+          targetCtx.beginPath();
+          let down = false;
+          let any = false;
+          for (let s = sStart; s <= sEnd; s += 1) {
+            if (!completed && s < 1) {
+              down = false;
+              continue;
+            }
+            const i1 = ((s % n) + n) % n;
+            const i0 = (i1 - 1 + n) % n;
+            if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
+              down = false;
+              continue;
+            }
+            if ((localTBuf[i0]! + localTBuf[i1]!) * 0.5 > FRONT_BLOOM_MAX_T) {
+              down = false;
+              continue;
+            }
+            if (!down) {
+              targetCtx.moveTo(
+                (pxBuf[i0]! + offsetX) * scaleFactor,
+                (pyBuf[i0]! + offsetY) * scaleFactor,
+              );
+              down = true;
+            }
+            targetCtx.lineTo(
+              (pxBuf[i1]! + offsetX) * scaleFactor,
+              (pyBuf[i1]! + offsetY) * scaleFactor,
+            );
+            any = true;
           }
-          const sx = (pxBuf[idx]! + offsetX) * scaleFactor;
-          const sy = (pyBuf[idx]! + offsetY) * scaleFactor;
-          if (!down) {
-            targetCtx.moveTo(sx, sy);
-            down = true;
-          } else {
-            targetCtx.lineTo(sx, sy);
-          }
+          if (any) targetCtx.stroke();
+          return;
         }
-        targetCtx.stroke();
+
+        for (let lb = LOCAL_DEPTH_BANDS - 1; lb >= 0; lb -= 1) {
+          const tBand = lb / (LOCAL_DEPTH_BANDS - 1);
+          const depth = computeDepthModulation(tBand, 0, 1, DEPTH_ALPHA_BACK, DEPTH_WIDTH_BACK);
+          targetCtx.strokeStyle = tBand >= 0.5 ? cur.palette[1] : color;
+          targetCtx.lineWidth = lw * scaleFactor * depth.width;
+          targetCtx.globalAlpha = alpha * depth.alpha;
+          targetCtx.beginPath();
+          let down = false;
+          let any = false;
+          for (let s = sStart; s <= sEnd; s += 1) {
+            if (!completed && s < 1) {
+              down = false;
+              continue;
+            }
+            const i1 = ((s % n) + n) % n;
+            const i0 = (i1 - 1 + n) % n;
+            if (skipPenUp && (curve.penUp[i0] === 1 || curve.penUp[i1] === 1)) {
+              down = false;
+              continue;
+            }
+            const tMid = (localTBuf[i0]! + localTBuf[i1]!) * 0.5;
+            const segLb = Math.min(
+              LOCAL_DEPTH_BANDS - 1,
+              Math.max(0, Math.round(tMid * (LOCAL_DEPTH_BANDS - 1))),
+            );
+            if (segLb !== lb) {
+              down = false;
+              continue;
+            }
+            if (!down) {
+              targetCtx.moveTo(
+                (pxBuf[i0]! + offsetX) * scaleFactor,
+                (pyBuf[i0]! + offsetY) * scaleFactor,
+              );
+              down = true;
+            }
+            targetCtx.lineTo(
+              (pxBuf[i1]! + offsetX) * scaleFactor,
+              (pyBuf[i1]! + offsetY) * scaleFactor,
+            );
+            any = true;
+          }
+          if (any) targetCtx.stroke();
+        }
       };
 
       for (const band of cometBands) {
@@ -1207,15 +1270,15 @@ export function OrbitCanvas({
         );
       }
 
-      // Selective chromatic R/B dispersion on hot nose & during chaos impulses
+      // Selective chromatic R/B dispersion on hot front-plane nose & during chaos impulses
       const dispPx = Math.min(3.6, 0.9 + snap.chaosEnergy * 2.1 + snap.trauma * 2.2);
       if (!compact && (dispPx > 1.05 || completed)) {
         const noseLen = Math.floor(n * (snap.chaosEnergy > 0.15 ? 0.22 : 0.065));
         const rAlpha = Math.min(0.42, 0.16 + snap.chaosEnergy * 0.18 + snap.trauma * 0.2);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        strokeTailRange(ctx, 0, noseLen, '#ff3b6b', 2.0, rAlpha, -dispPx, -dispPx * 0.35);
-        strokeTailRange(ctx, 0, noseLen, '#38bdf8', 2.0, rAlpha, dispPx, dispPx * 0.35);
+        strokeTailRange(ctx, 0, noseLen, '#ff3b6b', 2.0, rAlpha, -dispPx, -dispPx * 0.35, 1, true);
+        strokeTailRange(ctx, 0, noseLen, '#38bdf8', 2.0, rAlpha, dispPx, dispPx * 0.35, 1, true);
         ctx.restore();
       }
 
@@ -1329,10 +1392,13 @@ export function OrbitCanvas({
         ctx.stroke();
       }
 
-      // 9. Cached 64x64 anamorphic laser head sprite (1 drawImage, zero flat arcs)
+      // 9. Cached 64x64 anamorphic laser head sprite (modulated by tip local face depth)
+      const tipLocalT = computeLocalFaceDepth(wz, curve.halfZ, cam.yaw, cam.pitch);
+      const tipDepth = computeDepthModulation(tipLocalT, 0, 1, DEPTH_ALPHA_BACK, DEPTH_WIDTH_BACK);
       const sprite = getLaserSprite(cur.palette[0]);
-      const spriteSize = (compact ? 22 : 34) * (penActive ? 1.0 : 0.6);
-      ctx.globalAlpha = penActive ? 0.96 : 0.45;
+      const spriteSize =
+        (compact ? 22 : 34) * (penActive ? 1.0 : 0.6) * (0.68 + 0.32 * tipDepth.width);
+      ctx.globalAlpha = (penActive ? 0.96 : 0.45) * tipDepth.alpha;
       ctx.drawImage(
         sprite,
         tipProj.x - spriteSize * 0.5,
@@ -1393,15 +1459,28 @@ export function OrbitCanvas({
         }
         bloomQCtx.stroke();
 
-        // Hot comet head onto bloomQ
-        strokeTailRange(bloomQCtx, 0, Math.floor(n * 0.22), cur.palette[0], 5.2, 0.85, 0, 0, sx);
+        // Hot comet head onto bloomQ (front face only: t <= 0.4)
+        strokeTailRange(
+          bloomQCtx,
+          0,
+          Math.floor(n * 0.22),
+          cur.palette[0],
+          5.2,
+          0.85,
+          0,
+          0,
+          sx,
+          true,
+        );
 
-        // Laser tip bloom burst onto bloomQ
-        bloomQCtx.fillStyle = cur.palette[0];
-        bloomQCtx.globalAlpha = penActive ? 0.9 : 0.35;
-        bloomQCtx.beginPath();
-        bloomQCtx.arc(tipProj.x * sx, tipProj.y * sy, Math.max(3, 14 * sx), 0, TAU);
-        bloomQCtx.fill();
+        // Laser tip bloom burst onto bloomQ (front face only: t <= 0.4)
+        if (tipLocalT <= FRONT_BLOOM_MAX_T) {
+          bloomQCtx.fillStyle = cur.palette[0];
+          bloomQCtx.globalAlpha = penActive ? 0.9 : 0.35;
+          bloomQCtx.beginPath();
+          bloomQCtx.arc(tipProj.x * sx, tipProj.y * sy, Math.max(3, 14 * sx), 0, TAU);
+          bloomQCtx.fill();
+        }
 
         // Downsample bloomQ -> bloomE (eighth-res wide soft glow)
         bloomECtx.setTransform(1, 0, 0, 1, 0, 0);

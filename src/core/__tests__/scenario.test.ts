@@ -167,4 +167,13 @@ describe('scenarioScript & siteContent integrity', () => {
     expect(urls.some((u) => u.includes('Exel_otchet'))).toBe(true);
     expect(urls.some((u) => u.includes('Perevod3'))).toBe(true);
   });
+
+  it('starts Act 0 with a crisp hook <= 110 chars without the word "рой"', () => {
+    const hookRaw = ACTS[0]?.opening[0]?.text ?? '';
+    const hookRendered = hookRaw.replace(/^\[SYSTEM\]\s*/i, '');
+    expect(hookRaw).toMatch(/^\[SYSTEM\]\s+/);
+    expect(hookRendered.length).toBeGreaterThan(20);
+    expect(hookRendered.length).toBeLessThanOrEqual(110);
+    expect(hookRendered.toLowerCase()).not.toContain('рой');
+  });
 });
