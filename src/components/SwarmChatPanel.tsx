@@ -68,6 +68,16 @@ export function SwarmChatPanel({
   const showEnding = Boolean(projection.ending && !projection.isRevealing);
 
   useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const syncMask = () => setScrolledDown(el.scrollTop > 0);
+    syncMask();
+    const ro = new ResizeObserver(syncMask);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
     stickRef.current = true;
     const el = scrollRef.current;
     if (el) {
@@ -258,9 +268,9 @@ export function SwarmChatPanel({
           scrolledDown && !deepLinkActive
             ? {
                 maskImage:
-                  'linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.45) 7px, black 16px, black 100%)',
+                  'linear-gradient(to bottom, transparent 0, transparent 3px, rgba(0, 0, 0, 0.22) 10px, black 18px, black 100%)',
                 WebkitMaskImage:
-                  'linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, 0.45) 7px, black 16px, black 100%)',
+                  'linear-gradient(to bottom, transparent 0, transparent 3px, rgba(0, 0, 0, 0.22) 10px, black 18px, black 100%)',
               }
             : undefined
         }
