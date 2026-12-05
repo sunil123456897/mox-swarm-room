@@ -43,8 +43,8 @@ export function StageHeader({
           <h2
             className={
               isSlop
-                ? 'slop-headline truncate font-display text-sm font-bold sm:text-lg lg:whitespace-normal lg:text-xl'
-                : 'truncate font-display text-sm font-semibold tracking-[-0.02em] text-[var(--ink)] sm:text-lg lg:whitespace-normal lg:text-xl'
+                ? 'slop-headline line-clamp-2 font-display text-[13px] leading-tight font-bold sm:line-clamp-none sm:truncate sm:text-lg lg:whitespace-normal lg:text-xl'
+                : 'line-clamp-2 font-display text-[13px] leading-tight font-semibold tracking-[-0.02em] text-[var(--ink)] sm:line-clamp-none sm:truncate sm:text-lg lg:whitespace-normal lg:text-xl'
             }
           >
             {deepLinkActive ? `SWARM STUDIO · ${resolvedLabel}` : build.headline}
@@ -101,12 +101,12 @@ export function StageHeader({
           <span className="text-rose-300/90">· Сбой</span>
         </div>
       ) : cue.stabilityOverride === 'sticker_ok' ? (
-        <div className="relative shrink-0 inline-flex items-center gap-2 rounded-md border border-rose-500/45 bg-rose-950/40 px-2.5 py-1 text-xs">
+        <div className="relative mt-1 shrink-0 inline-flex items-center gap-2 rounded-md border border-rose-500/45 bg-rose-950/40 px-2.5 py-1 text-xs">
           <span className="font-mono font-medium text-rose-300/65 line-through tabular-nums">
             NaN%
           </span>
           <span className="hidden text-[var(--ink-muted)]/60 sm:inline">{build.statusTag}</span>
-          <span className="pointer-events-none absolute -top-1.5 -left-1 rotate-[2deg] rounded border border-fuchsia-300/80 bg-fuchsia-700 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-white shadow-sm">
+          <span className="pointer-events-none absolute -top-1.5 left-1 rotate-[2deg] rounded border border-fuchsia-300/80 bg-fuchsia-700 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-white shadow-sm">
             ВСЁ ОК!
           </span>
         </div>

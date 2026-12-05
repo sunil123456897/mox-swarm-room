@@ -1848,6 +1848,7 @@ export function OrbitCanvas({
       canvas.removeEventListener('wheel', onWheel);
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVis);
+      document.body.classList.remove('select-none');
       if (rafId !== 0) cancelAnimationFrame(rafId);
     };
   }, [isActive, isPaused]);
@@ -1864,6 +1865,8 @@ export function OrbitCanvas({
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (reelRef.current.active) return;
+    e.preventDefault();
+    document.body.classList.add('select-none');
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = canvasRef.current?.getBoundingClientRect();
     const px = rect ? e.clientX - rect.left : 0;
@@ -1943,6 +1946,7 @@ export function OrbitCanvas({
   };
 
   const handlePointerEnd = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    document.body.classList.remove('select-none');
     if (activeStrokeRef.current) {
       const finished = activeStrokeRef.current;
       activeStrokeRef.current = null;
@@ -2010,6 +2014,7 @@ export function OrbitCanvas({
       onContextMenu={(e) => {
         if (sketchModeRef.current) e.preventDefault();
       }}
+      onDragStart={(e) => e.preventDefault()}
       onDoubleClick={handleDoubleClick}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

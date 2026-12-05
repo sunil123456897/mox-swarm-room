@@ -196,7 +196,7 @@ export function StageSandboxBar({
           placeholder={isCustom ? customShapeLabel : 'Слово…'}
           value={isCustom ? '' : customWord}
           onChange={(e) => onWordChange(e.target.value)}
-          className={`min-h-[34px] shrink-0 rounded-lg border border-[var(--accent-border)] bg-[var(--bg)]/85 py-1 pl-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-[var(--ink)] placeholder:text-[var(--accent)]/85 transition-colors focus:border-[var(--accent)] sm:pl-2.5 ${
+          className={`min-h-[34px] shrink-0 select-text rounded-lg border border-[var(--accent-border)] bg-[var(--bg)]/85 py-1 pl-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-[var(--ink)] placeholder:text-[var(--accent)]/85 transition-colors focus:border-[var(--accent)] sm:pl-2.5 ${
             hasResettableWord ? 'w-[72px] pr-6 sm:w-28 sm:pr-7' : 'w-[58px] pr-2 sm:w-24 sm:pr-2.5'
           }`}
         />

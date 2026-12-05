@@ -367,6 +367,12 @@ export default function App() {
   const brandOverride = deepLinkActive ? undefined : projection.build.activeCue.brandOverride;
   const brandText = brandOverride || 'SWARM ROOM';
   const brandClass = `order-1 min-w-0 flex-1 truncate font-display text-sm font-bold tracking-[0.04em] sm:flex-initial sm:max-w-[200px] md:max-w-[280px] lg:max-w-[340px] sm:text-base ${brandOverride ? 'text-amber-200' : 'text-[var(--ink)]'}`;
+  const showEnding = Boolean(projection.ending && !projection.isRevealing);
+  const mobileCompactStage =
+    !mobileExpanded &&
+    !introActive &&
+    !deepLinkActive &&
+    (Boolean(projection.activeChoices) || showEnding);
 
   return (
     <div className="h-dvh flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
@@ -501,6 +507,7 @@ export default function App() {
             onChaos={handleChaos}
             resetKey={state.runEpoch}
             mobileExpanded={mobileExpanded}
+            mobileCompact={mobileCompactStage}
             onToggleMobileExpand={() => setMobileExpanded((v) => !v)}
             deepLinkActive={deepLinkActive}
             initialWord={deepLink.word}

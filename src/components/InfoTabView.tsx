@@ -38,6 +38,7 @@ export function InfoTabView({ tab, scrollToProofsKey = 0 }: InfoTabViewProps) {
   if (tab === 'stack') {
     return (
       <main
+        key="stack"
         id="panel-stack"
         role="tabpanel"
         aria-labelledby="tab-stack"
@@ -104,6 +105,7 @@ export function InfoTabView({ tab, scrollToProofsKey = 0 }: InfoTabViewProps) {
 
   return (
     <main
+      key="workflow"
       id="panel-workflow"
       role="tabpanel"
       aria-labelledby="tab-workflow"
@@ -168,10 +170,10 @@ export function InfoTabView({ tab, scrollToProofsKey = 0 }: InfoTabViewProps) {
                     href={reason.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono text-xs text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-[var(--accent)]"
+                    className="font-mono text-xs text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-[var(--accent)]"
                   >
-                    <span>{reason.proofLabel}</span>
-                    <ExternalIcon />
+                    {reason.proofLabel}
+                    <span className="whitespace-nowrap">{'\u00A0'}↗</span>
                   </a>
                 </span>
               </li>

@@ -64,8 +64,14 @@ export function SwarmChatPanel({
   const endingRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  const choicesShownAtRef = useRef(0);
   const [scrolledDown, setScrolledDown] = useState(false);
   const showEnding = Boolean(projection.ending && !projection.isRevealing);
+  const activeChoiceKey = projection.activeChoices?.[0]?.id ?? '';
+
+  useEffect(() => {
+    if (activeChoiceKey) choicesShownAtRef.current = performance.now();
+  }, [activeChoiceKey]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -182,7 +188,7 @@ export function SwarmChatPanel({
                   aria-label={`Акт ${act.index + 1}: ${act.title}`}
                   aria-current={current ? 'step' : undefined}
                   onClick={() => dispatch({ type: 'REWIND', targetActIndex: act.index })}
-                  className="group inline-flex h-11 w-7 items-center justify-center sm:h-7 sm:w-6 disabled:cursor-default cursor-pointer"
+                  className="group inline-flex h-9 w-7 items-center justify-center sm:h-7 sm:w-6 disabled:cursor-default cursor-pointer"
                 >
                   <span
                     className={`inline-flex h-6 w-6 items-center justify-center border-b-2 font-mono text-xs font-medium tabular-nums transition-colors ${
@@ -570,7 +576,7 @@ export function SwarmChatPanel({
       )}
 
       {projection.activeChoices && (
-        <div className="shrink-0 border-t border-[var(--accent-border)]/45 bg-[var(--bg)] px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:px-4">
+        <div className="shrink-0 max-h-[45vh] overflow-y-auto border-t border-[var(--accent-border)]/45 bg-[var(--bg)] px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pt-2 sm:pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:px-4">
           <p className="mb-1.5 font-mono text-[10px] tracking-[0.06em] text-[var(--accent)] uppercase">
             Выбери решение
           </p>
@@ -579,8 +585,11 @@ export function SwarmChatPanel({
               <button
                 key={choice.id}
                 type="button"
-                onClick={() => dispatch({ type: 'CHOOSE', choiceId: choice.id })}
-                className="group flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)]/45 bg-[var(--accent-soft)]/25 px-3.5 py-2 text-left text-sm text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+                onClick={() => {
+                  if (performance.now() - choicesShownAtRef.current < 260) return;
+                  dispatch({ type: 'CHOOSE', choiceId: choice.id });
+                }}
+                className="group flex min-h-[40px] w-full items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)]/45 bg-[var(--accent-soft)]/25 px-3.5 py-1.5 text-left text-[13px] text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer sm:min-h-[44px] sm:py-2 sm:text-sm"
               >
                 <span className="leading-snug">{choice.label}</span>
                 <span className="shrink-0 font-mono text-[11px] text-[var(--ink-muted)] group-hover:text-[var(--accent)]">

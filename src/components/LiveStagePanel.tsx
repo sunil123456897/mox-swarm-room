@@ -17,6 +17,7 @@ export interface LiveStagePanelProps {
   onChaos: (energy: number) => void;
   resetKey?: number;
   mobileExpanded?: boolean;
+  mobileCompact?: boolean;
   onToggleMobileExpand?: () => void;
   deepLinkActive?: boolean;
   initialWord?: string;
@@ -77,6 +78,7 @@ export function LiveStagePanel({
   onChaos,
   resetKey = 0,
   mobileExpanded: controlledExpanded,
+  mobileCompact = false,
   onToggleMobileExpand,
   deepLinkActive = false,
   initialWord = 'MOX',
@@ -132,7 +134,10 @@ export function LiveStagePanel({
 
   const cue = deepLinkActive ? EMPTY_CUE : build.activeCue;
   const mobileExpanded = controlledExpanded ?? localExpanded;
-  const toggleExpand = onToggleMobileExpand ?? (() => setLocalExpanded((v) => !v));
+  const toggleExpand = useCallback(() => {
+    if (onToggleMobileExpand) onToggleMobileExpand();
+    else setLocalExpanded((v) => !v);
+  }, [onToggleMobileExpand]);
   const sandboxUnlocked = build.sandboxUnlocked || deepLinkActive;
   const sandboxLive =
     sandboxUnlocked && (deepLinkActive || (sandbox.active && sandbox.key === resetKey));
@@ -362,6 +367,17 @@ export function LiveStagePanel({
     return () => window.removeEventListener('keydown', onKey);
   }, [introProgress, isActive, sketchMode]);
 
+  useEffect(() => {
+    if (!isActive || !mobileExpanded || sketchMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      toggleExpand();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isActive, mobileExpanded, sketchMode, toggleExpand]);
+
   const handleWordChange = (raw: string) => {
     setSandbox((prev) => ({
       active: true,
@@ -515,7 +531,7 @@ export function LiveStagePanel({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative flex shrink-0 flex-col overflow-hidden lg:block lg:h-full lg:flex-1 lg:min-h-0 ${
+      className={`relative flex shrink-0 flex-col overflow-hidden select-none lg:block lg:h-full lg:flex-1 lg:min-h-0 ${
         isSlop
           ? 'slop-frame'
           : build.theme === 'collapsed' && !deepLinkActive
@@ -547,7 +563,13 @@ export function LiveStagePanel({
       />
 
       <div
-        className={`relative overflow-hidden lg:absolute lg:inset-0 lg:h-auto ${mobileExpanded ? 'flex-1 min-h-[220px]' : 'h-[264px] shrink-0'}`}
+        className={`relative overflow-hidden lg:absolute lg:inset-0 lg:h-auto ${
+          mobileExpanded
+            ? 'flex-1 min-h-[220px]'
+            : mobileCompact
+              ? 'h-[148px] sm:h-[220px] md:h-[260px] shrink-0 transition-[height] duration-200'
+              : 'h-[232px] sm:h-[310px] md:h-[360px] shrink-0 transition-[height] duration-200'
+        }`}
       >
         <OrbitCanvas
           ref={canvasRef}
@@ -642,12 +664,12 @@ export function LiveStagePanel({
 
       {!introActive && (
         <div className="relative z-10 flex shrink-0 flex-col gap-1.5 border-t border-white/[0.06] bg-[var(--bg)]/95 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pointer-events-none lg:absolute lg:inset-x-0 lg:bottom-0 lg:items-center lg:border-t-0 lg:bg-transparent lg:px-5 lg:pb-4">
-          {!deepLinkActive && build.proofsMode === 'fake_hype' && (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
+          {!deepLinkActive && !sandboxUnlocked && build.proofsMode === 'fake_hype' && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
               {FAKE_HYPE_CHIPS.map((c) => (
                 <span
                   key={c}
-                  className="rounded-full border border-fuchsia-400/70 bg-fuchsia-950/65 px-2.5 py-0.5 font-mono text-[11px] font-medium text-fuchsia-200"
+                  className="rounded-full border border-fuchsia-400/70 bg-fuchsia-950/65 px-2 py-0.5 font-mono text-[10px] font-medium text-fuchsia-200 sm:px-2.5 sm:text-[11px]"
                 >
                   {c}
                 </span>
