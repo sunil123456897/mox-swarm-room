@@ -87,6 +87,18 @@ function shouldPlayIntro(deepLinkActive: boolean): boolean {
 export default function App() {
   const [deepLink] = useState<DeepLinkInit>(parseDeepLink);
   const [deepLinkActive, setDeepLinkActive] = useState(deepLink.active);
+
+  useEffect(() => {
+    if (!deepLink.active) return;
+    const params = new URLSearchParams({
+      word: deepLink.word,
+      n: String(deepLink.harmonics),
+    });
+    const target = `?${params.toString()}`;
+    if (window.location.search !== target) {
+      window.history.replaceState(null, '', `${window.location.pathname}${target}`);
+    }
+  }, [deepLink]);
   const [introProgress, setIntroProgress] = useState<number | null>(() =>
     shouldPlayIntro(deepLink.active) ? 0 : null,
   );
@@ -494,12 +506,12 @@ export default function App() {
           activeTab === 'sim'
             ? introActive
               ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
-              : 'flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(340px,28%)_1fr] xl:grid-cols-[380px_1fr] lg:grid-rows-[minmax(0,1fr)] overflow-hidden'
+              : `${mobileExpanded ? '' : 'sim-landscape-grid '}flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(340px,28%)_1fr] xl:grid-cols-[380px_1fr] lg:grid-rows-[minmax(0,1fr)] overflow-hidden`
             : 'hidden'
         }
       >
         <div
-          className={`order-1 lg:order-2 lg:min-h-0 lg:flex lg:flex-col ${mobileExpanded || introActive ? 'flex-1 min-h-0 flex flex-col' : 'shrink-0'}`}
+          className={`${mobileExpanded || introActive ? '' : 'sim-landscape-stage '}order-1 lg:order-2 lg:min-h-0 lg:flex lg:flex-col ${mobileExpanded || introActive ? 'flex-1 min-h-0 flex flex-col' : 'shrink-0'}`}
         >
           <LiveStagePanel
             build={projection.build}
@@ -530,7 +542,7 @@ export default function App() {
           />
         </div>
         <div
-          className={`order-2 lg:order-1 flex-1 min-h-0 flex-col border-t border-white/[0.06] lg:border-t-0 lg:border-r lg:border-white/[0.07] overflow-hidden ${mobileExpanded || introActive ? 'hidden' : 'flex'}`}
+          className={`${mobileExpanded || introActive ? '' : 'sim-landscape-chat '}order-2 lg:order-1 flex-1 min-h-0 flex-col border-t border-white/[0.06] lg:border-t-0 lg:border-r lg:border-white/[0.07] overflow-hidden ${mobileExpanded || introActive ? 'hidden' : 'flex'}`}
         >
           <SwarmChatPanel
             projection={projection}

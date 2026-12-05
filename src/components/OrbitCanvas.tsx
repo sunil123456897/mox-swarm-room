@@ -454,12 +454,18 @@ export function OrbitCanvas({
       const cur = paramsRef.current;
       const cam = getCurrentCamera(false);
       const activeH = harmonicsRef.current ?? cur.harmonics ?? MAX_FOURIER_HARMONICS;
-      exportLogoPng(cur.shape || 'MOX', cur.palette, `mox-${exportSlug(cur)}.png`, transparent, {
-        yaw: cam.yaw,
-        pitch: cam.pitch,
-        zoom: cam.zoom,
-        harmonics: activeH,
-      });
+      exportLogoPng(
+        cur.shape || 'MOX',
+        cur.palette,
+        `mox-${exportSlug(cur)}${transparent ? '-alpha' : ''}.png`,
+        transparent,
+        {
+          yaw: cam.yaw,
+          pitch: cam.pitch,
+          zoom: cam.zoom,
+          harmonics: activeH,
+        },
+      );
     },
     exportSvg: () => {
       const cur = paramsRef.current;
@@ -1848,7 +1854,7 @@ export function OrbitCanvas({
       canvas.removeEventListener('wheel', onWheel);
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVis);
-      document.body.classList.remove('select-none');
+      document.body.classList.remove('dragging-3d');
       if (rafId !== 0) cancelAnimationFrame(rafId);
     };
   }, [isActive, isPaused]);
@@ -1866,7 +1872,8 @@ export function OrbitCanvas({
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (reelRef.current.active) return;
     e.preventDefault();
-    document.body.classList.add('select-none');
+    document.body.classList.add('dragging-3d');
+    window.getSelection()?.removeAllRanges();
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = canvasRef.current?.getBoundingClientRect();
     const px = rect ? e.clientX - rect.left : 0;
@@ -1946,7 +1953,7 @@ export function OrbitCanvas({
   };
 
   const handlePointerEnd = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    document.body.classList.remove('select-none');
+    document.body.classList.remove('dragging-3d');
     if (activeStrokeRef.current) {
       const finished = activeStrokeRef.current;
       activeStrokeRef.current = null;

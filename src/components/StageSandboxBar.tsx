@@ -396,6 +396,11 @@ export function StageSandboxBar({
                 type="button"
                 role="menuitem"
                 disabled={isCustom}
+                title={
+                  isCustom
+                    ? 'Ссылка доступна для текстовых логотипов — для SVG/скетча используй PNG или SVG'
+                    : 'Скопировать прямую ссылку'
+                }
                 onClick={() => {
                   handleCopy();
                   setExportOpen(false);
@@ -403,7 +408,9 @@ export function StageSandboxBar({
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[var(--ink)] transition-colors hover:bg-white/[0.08] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>{copied ? 'Ссылка скопирована' : 'Скопировать ссылку'}</span>
-                <span className="font-mono text-[10px] text-[var(--ink-muted)]">URL</span>
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  {isCustom ? 'только текст' : 'URL'}
+                </span>
               </button>
               <button
                 type="button"

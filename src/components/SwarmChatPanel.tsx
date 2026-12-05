@@ -166,7 +166,10 @@ export function SwarmChatPanel({
     : 'Рой синхронизируется…';
   const openingHookText = (ACTS[0]?.opening[0]?.text ?? '').replace(/^\[SYSTEM\]\s*/i, '');
   const pinMobilePremise =
-    !deepLinkActive && state.choices.length === 0 && openingHookText.length > 0;
+    !deepLinkActive &&
+    state.choices.length === 0 &&
+    !projection.activeChoices &&
+    openingHookText.length > 0;
 
   return (
     <section
@@ -576,7 +579,7 @@ export function SwarmChatPanel({
       )}
 
       {projection.activeChoices && (
-        <div className="shrink-0 max-h-[45vh] overflow-y-auto border-t border-[var(--accent-border)]/45 bg-[var(--bg)] px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pt-2 sm:pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:px-4">
+        <div className="shrink-0 max-h-[26dvh] sm:max-h-[45dvh] overflow-y-auto border-t border-[var(--accent-border)]/45 bg-[var(--bg)] px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pt-2 sm:pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:px-4">
           <p className="mb-1.5 font-mono text-[10px] tracking-[0.06em] text-[var(--accent)] uppercase">
             Выбери решение
           </p>

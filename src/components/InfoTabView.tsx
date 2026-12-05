@@ -164,13 +164,13 @@ export function InfoTabView({ tab, scrollToProofsKey = 0 }: InfoTabViewProps) {
                 <span className="pt-0.5 font-mono text-xs font-medium text-[var(--accent)] tabular-nums">
                   0{idx + 1}
                 </span>
-                <span>
+                <span className="min-w-0 flex-1">
                   {reason.text}{' '}
                   <a
                     href={reason.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-mono text-xs text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-[var(--accent)]"
+                    className="font-mono text-xs text-[var(--accent)] underline decoration-[var(--accent-border)] underline-offset-4 hover:decoration-[var(--accent)] [overflow-wrap:anywhere]"
                   >
                     {reason.proofLabel}
                     <span className="whitespace-nowrap">{'\u00A0'}↗</span>

@@ -46,7 +46,7 @@ export function EndingGalleryPopover({
       <div
         role="dialog"
         aria-label="Галерея концовок"
-        className="fixed top-[94px] right-3 left-3 z-40 rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:top-[56px] sm:left-auto sm:w-88"
+        className="fixed top-[94px] right-3 left-3 z-40 max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:top-[52px] sm:left-auto sm:w-88"
       >
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3.5 py-2.5">
           <div className="flex items-center gap-2">
@@ -96,7 +96,7 @@ export function EndingGalleryPopover({
                       {unlocked ? spec.title : '???'}
                     </span>
                   </div>
-                  <p className="truncate text-[11px] leading-snug text-[var(--ink-muted)]">
+                  <p className="line-clamp-2 text-[11px] leading-snug text-[var(--ink-muted)]">
                     {unlocked ? spec.verdict : LOCKED_HINTS[id]}
                   </p>
                 </div>

@@ -563,12 +563,12 @@ export function LiveStagePanel({
       />
 
       <div
-        className={`relative overflow-hidden lg:absolute lg:inset-0 lg:h-auto ${
+        className={`sim-landscape-canvas relative overflow-hidden lg:absolute lg:inset-0 lg:h-auto ${
           mobileExpanded
             ? 'flex-1 min-h-[220px]'
             : mobileCompact
-              ? 'h-[148px] sm:h-[220px] md:h-[260px] shrink-0 transition-[height] duration-200'
-              : 'h-[232px] sm:h-[310px] md:h-[360px] shrink-0 transition-[height] duration-200'
+              ? 'h-[min(148px,17dvh)] sm:h-[min(220px,28dvh)] md:h-[min(260px,34dvh)] shrink-0 transition-[height] duration-200'
+              : 'h-[min(232px,30dvh)] sm:h-[min(310px,38dvh)] md:h-[min(360px,44dvh)] shrink-0 transition-[height] duration-200'
         }`}
       >
         <OrbitCanvas
@@ -597,10 +597,15 @@ export function LiveStagePanel({
         )}
 
         {sketchMode && (
-          <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[var(--accent-border)] bg-[var(--bg)]/85 px-3 py-1 font-mono text-[11px] text-[var(--accent-ink)] backdrop-blur-md lg:top-16">
-            {sketchTool === 'draw'
-              ? 'Рисуй контур · ПКМ / Shift — крутить 3D'
-              : 'Крути камеру · переключи на «Перо» для нового штриха'}
+          <div className="pointer-events-none absolute top-3 left-1/2 z-20 max-w-[92%] -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--accent-border)] bg-[var(--bg)]/85 px-3 py-1 font-mono text-[11px] text-[var(--accent-ink)] backdrop-blur-md lg:top-16">
+            {sketchTool === 'draw' ? (
+              <>
+                <span className="lg:hidden">Рисуй пальцем · «Орбита» для 3D</span>
+                <span className="hidden lg:inline">Рисуй контур · ПКМ / Shift — крутить 3D</span>
+              </>
+            ) : (
+              'Крути камеру · переключи на «Перо» для нового штриха'
+            )}
           </div>
         )}
         <button
@@ -633,7 +638,7 @@ export function LiveStagePanel({
           </button>
         )}
 
-        {cue.stampText && !deepLinkActive && !introActive && (
+        {cue.stampText && !deepLinkActive && !introActive && !sketchMode && (
           <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 max-w-[78%] truncate rotate-[-2deg] rounded border border-amber-400/55 bg-[var(--bg)]/85 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-amber-200 backdrop-blur-sm lg:top-16 lg:right-6 lg:left-auto lg:text-[11px]">
             {cue.stampText}
           </div>
