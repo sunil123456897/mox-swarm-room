@@ -24,6 +24,7 @@ export interface LiveStagePanelProps {
   initialHarmonics?: number;
   introProgress?: number | null;
   onSkipIntro?: () => void;
+  onOpenStudioFromIntro?: () => void;
   onExitDeepLink?: () => void;
   onActivateCustomSandbox?: () => void;
   onPrepareReelAudio?: (durationSec: number) => ReelAudioSession | null;
@@ -85,6 +86,7 @@ export function LiveStagePanel({
   initialHarmonics = MAX_FOURIER_HARMONICS,
   introProgress = null,
   onSkipIntro,
+  onOpenStudioFromIntro,
   onExitDeepLink,
   onActivateCustomSandbox,
   onPrepareReelAudio,
@@ -127,6 +129,7 @@ export function LiveStagePanel({
   const [sketchStrokeCount, setSketchStrokeCount] = useState(0);
   const [reelSecondsLeft, setReelSecondsLeft] = useState<number | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [hasDragged3D, setHasDragged3D] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [chaosPulse, setChaosPulse] = useState(false);
   const [spamWarn, setSpamWarn] = useState(false);
@@ -537,7 +540,7 @@ export function LiveStagePanel({
           : build.theme === 'collapsed' && !deepLinkActive
             ? 'bg-[radial-gradient(circle_at_50%_45%,rgba(190,24,93,0.14),var(--bg)_68%)]'
             : 'bg-[var(--bg)]'
-      } ${mobileExpanded ? 'h-full flex-1' : ''}`}
+      } ${mobileExpanded || introActive ? 'h-full flex-1' : ''}`}
     >
       <input
         ref={svgInputRef}
@@ -552,20 +555,22 @@ export function LiveStagePanel({
         }}
       />
 
-      <StageHeader
-        build={build}
-        cue={cue}
-        deepLinkActive={deepLinkActive}
-        customWord={customWord}
-        stageLabel={stageLabel}
-        mobileExpanded={mobileExpanded}
-        introActive={introActive}
-      />
+      {!introActive && (
+        <StageHeader
+          build={build}
+          cue={cue}
+          deepLinkActive={deepLinkActive}
+          customWord={customWord}
+          stageLabel={stageLabel}
+          mobileExpanded={mobileExpanded}
+          introActive={introActive}
+        />
+      )}
 
       <div
         className={`sim-landscape-canvas relative overflow-hidden lg:absolute lg:inset-0 lg:h-auto ${
-          mobileExpanded
-            ? 'flex-1 min-h-[220px]'
+          mobileExpanded || introActive
+            ? 'flex-1 min-h-[160px]'
             : mobileCompact
               ? 'h-[min(148px,17dvh)] sm:h-[min(220px,28dvh)] md:h-[min(260px,34dvh)] shrink-0 transition-[height] duration-200'
               : 'h-[min(232px,30dvh)] sm:h-[min(310px,38dvh)] md:h-[min(360px,44dvh)] shrink-0 transition-[height] duration-200'
@@ -586,6 +591,7 @@ export function LiveStagePanel({
           onReelStateChange={setReelSecondsLeft}
           onRipple={() => onAudioCue?.('ripple')}
           onMorph={() => onAudioCue?.('morph')}
+          onFirstDrag={() => setHasDragged3D(true)}
         />
 
         {dragActive && (
@@ -608,20 +614,32 @@ export function LiveStagePanel({
             )}
           </div>
         )}
-        <button
-          type="button"
-          onClick={toggleExpand}
-          aria-label={mobileExpanded ? 'Свернуть сцену' : 'Развернуть сцену'}
-          className="absolute top-2.5 right-2.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-[var(--bg)]/75 text-[var(--ink)] backdrop-blur-md transition-colors hover:bg-white/[0.1] cursor-pointer lg:hidden"
-        >
-          <Svg
-            d={
-              mobileExpanded
-                ? 'M13.5 6.25H9.75V2.5M2.5 9.75h3.75v3.75M9.75 6.25 13.5 2.5M6.25 9.75 2.5 13.5'
-                : 'M9.75 2.5h3.75v3.75M6.25 13.5H2.5V9.75M13.5 2.5 9.25 6.75M2.5 13.5l4.25-4.25'
-            }
-          />
-        </button>
+        {!hasDragged3D && !sketchMode && (introActive || deepLinkActive) && (
+          <div
+            className={`pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[var(--bg)]/65 px-2.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]/85 backdrop-blur-sm ${
+              introActive ? 'top-3 sm:top-5' : 'top-2.5 lg:top-16'
+            }`}
+          >
+            <span className="lg:hidden">Потяни 3D пальцем</span>
+            <span className="hidden lg:inline">Потяни 3D мышкой · колёсико — зум</span>
+          </div>
+        )}
+        {!introActive && (
+          <button
+            type="button"
+            onClick={toggleExpand}
+            aria-label={mobileExpanded ? 'Свернуть сцену' : 'Развернуть сцену'}
+            className="absolute top-2.5 right-2.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-[var(--bg)]/75 text-[var(--ink)] backdrop-blur-md transition-colors hover:bg-white/[0.1] cursor-pointer lg:hidden"
+          >
+            <Svg
+              d={
+                mobileExpanded
+                  ? 'M13.5 6.25H9.75V2.5M2.5 9.75h3.75v3.75M9.75 6.25 13.5 2.5M6.25 9.75 2.5 13.5'
+                  : 'M9.75 2.5h3.75v3.75M6.25 13.5H2.5V9.75M13.5 2.5 9.25 6.75M2.5 13.5l4.25-4.25'
+              }
+            />
+          </button>
+        )}
 
         {isPaused && !introActive && (
           <button
@@ -645,24 +663,46 @@ export function LiveStagePanel({
         )}
 
         {introActive && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-8 z-20 flex flex-col items-center gap-2 text-center">
-            <div className="font-mono text-xs tracking-[0.18em] text-[var(--accent)] tabular-nums uppercase">
-              3D FOURIER ASTROLABE · N=
-              {Math.round(
-                1 +
-                  ((effectiveOrbit.harmonics ?? MAX_FOURIER_HARMONICS) - 1) *
-                    Math.pow(introProgress, 2.2),
+          <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex flex-col items-center px-4 text-center [@media(min-height:560px)]:bottom-8">
+            <div className="flex max-w-md flex-col items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-[var(--bg)]/78 px-4 py-3 shadow-[0_16px_48px_rgba(0,0,0,0.55)] backdrop-blur-md sm:gap-2 sm:px-6 sm:py-4">
+              <div className="font-mono text-[10px] tracking-[0.14em] text-[var(--accent)] uppercase sm:text-[11px]">
+                Иван Староселец · AI-First Developer для MOX
+              </div>
+              <p className="text-xs leading-snug text-[var(--ink)]/92 sm:text-sm">
+                5 коротких решений (~2 мин): удержи 4 ИИ-модели и не дай им сломать живой 3D-логотип
+              </p>
+              <div className="pointer-events-auto mt-1 flex flex-wrap items-center justify-center gap-2">
+                {onSkipIntro && (
+                  <button
+                    type="button"
+                    onClick={onSkipIntro}
+                    className="cta-nudge inline-flex min-h-[38px] items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-ink)] shadow-[0_0_20px_rgba(128,227,215,0.2)] transition-colors hover:bg-[var(--accent-soft-hover)] cursor-pointer sm:min-h-[40px] sm:text-sm"
+                  >
+                    Начать симуляцию →
+                  </button>
+                )}
+                {onOpenStudioFromIntro && (
+                  <button
+                    type="button"
+                    onClick={onOpenStudioFromIntro}
+                    className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-white/25 hover:bg-white/[0.11] cursor-pointer sm:min-h-[40px] sm:text-sm"
+                  >
+                    Сразу в 3D-студию
+                  </button>
+                )}
+              </div>
+              {introProgress < 0.99 && (
+                <div className="font-mono text-[10px] tracking-[0.12em] text-[var(--ink-muted)]/75 tabular-nums uppercase">
+                  Сборка 3D-Фурье · N=
+                  {Math.round(
+                    1 +
+                      ((effectiveOrbit.harmonics ?? MAX_FOURIER_HARMONICS) - 1) *
+                        Math.pow(introProgress, 2.2),
+                  )}
+                  /512
+                </div>
               )}
             </div>
-            {onSkipIntro && (
-              <button
-                type="button"
-                onClick={onSkipIntro}
-                className="pointer-events-auto rounded-full border border-[var(--accent-border)] bg-[var(--bg)]/85 px-4 py-1.5 text-xs font-medium text-[var(--ink)] shadow-[0_6px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)] cursor-pointer"
-              >
-                Открыть переговорку роя
-              </button>
-            )}
           </div>
         )}
       </div>

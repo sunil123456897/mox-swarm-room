@@ -64,6 +64,7 @@ export interface OrbitCanvasProps {
   onReelStateChange?: (secondsLeft: number | null) => void;
   onRipple?: () => void;
   onMorph?: () => void;
+  onFirstDrag?: () => void;
   ref?: Ref<OrbitCanvasHandle>;
 }
 
@@ -196,6 +197,7 @@ export function OrbitCanvas({
   onReelStateChange,
   onRipple,
   onMorph,
+  onFirstDrag,
   ref,
 }: OrbitCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -215,6 +217,8 @@ export function OrbitCanvas({
   const pendingResizeRef = useRef(false);
   const onRippleRef = useRef(onRipple);
   const onMorphRef = useRef(onMorph);
+  const onFirstDragRef = useRef(onFirstDrag);
+  const dragReportedRef = useRef(false);
   const onSketchCountRef = useRef(onSketchStrokeCountChange);
   const onReelStateRef = useRef(onReelStateChange);
   const reducedRef = useRef(false);
@@ -361,6 +365,9 @@ export function OrbitCanvas({
   useEffect(() => {
     onMorphRef.current = onMorph;
   }, [onMorph]);
+  useEffect(() => {
+    onFirstDragRef.current = onFirstDrag;
+  }, [onFirstDrag]);
   useEffect(() => {
     onSketchCountRef.current = onSketchStrokeCountChange;
   }, [onSketchStrokeCountChange]);
@@ -676,8 +683,28 @@ export function OrbitCanvas({
       );
       const compact = h < 195;
       const cx = w * 0.5;
-      const cy = compact ? h * 0.46 : h * 0.44;
-      const sc = compact ? h * 0.42 : Math.min(h * 0.45, w * 0.34);
+      const cy =
+        introP !== null
+          ? h < 420
+            ? h * 0.26
+            : w < h
+              ? h < 600
+                ? h * 0.33
+                : h * 0.37
+              : h * 0.39
+          : compact
+            ? h * 0.46
+            : h * 0.44;
+      const sc =
+        introP !== null
+          ? h < 420
+            ? Math.min(h * 0.26, w * 0.21)
+            : w < h
+              ? Math.min(h * 0.42, w * 0.56)
+              : Math.min(h * 0.42, w * 0.33)
+          : compact
+            ? h * 0.42
+            : Math.min(h * 0.45, w * 0.34);
       const cam = getCurrentCamera(snap.isMorphing);
 
       // Trauma T^2 camera shake & subtle roll
@@ -1862,10 +1889,29 @@ export function OrbitCanvas({
   const getViewportMetrics = () => {
     const { w, h } = sizeRef.current;
     const compact = h < 195;
+    const isIntro = introRef.current !== null;
     return {
       cx: w * 0.5,
-      cy: compact ? h * 0.46 : h * 0.44,
-      sc: compact ? h * 0.42 : Math.min(h * 0.45, w * 0.34),
+      cy: isIntro
+        ? h < 420
+          ? h * 0.26
+          : w < h
+            ? h < 600
+              ? h * 0.33
+              : h * 0.37
+            : h * 0.39
+        : compact
+          ? h * 0.46
+          : h * 0.44,
+      sc: isIntro
+        ? h < 420
+          ? Math.min(h * 0.26, w * 0.21)
+          : w < h
+            ? Math.min(h * 0.42, w * 0.56)
+            : Math.min(h * 0.42, w * 0.33)
+        : compact
+          ? h * 0.42
+          : Math.min(h * 0.45, w * 0.34),
     };
   };
 
@@ -1939,6 +1985,10 @@ export function OrbitCanvas({
       c.lastX = e.clientX;
       c.lastY = e.clientY;
       c.movedPx += Math.hypot(dx, dy);
+      if (!dragReportedRef.current && c.movedPx >= 10) {
+        dragReportedRef.current = true;
+        onFirstDragRef.current?.();
+      }
       c.userYaw += dx * 0.0055;
       c.userPitch = Math.max(-1.05, Math.min(1.05, c.userPitch + dy * 0.0045));
       c.velYaw = dx * 0.03;

@@ -72,16 +72,15 @@ function loadUnlockedEndings(): EndingId[] {
 
 const INTRO_DURATION_MS = 1900;
 
-function shouldPlayIntro(deepLinkActive: boolean): boolean {
-  if (deepLinkActive || typeof window === 'undefined') return false;
-  if (window.innerWidth < 1024) return false;
+function getInitialIntroProgress(deepLinkActive: boolean): number | null {
+  if (deepLinkActive || typeof window === 'undefined') return null;
   if (
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   ) {
-    return false;
+    return 1;
   }
-  return true;
+  return 0;
 }
 
 export default function App() {
@@ -100,7 +99,7 @@ export default function App() {
     }
   }, [deepLink]);
   const [introProgress, setIntroProgress] = useState<number | null>(() =>
-    shouldPlayIntro(deepLink.active) ? 0 : null,
+    getInitialIntroProgress(deepLink.active),
   );
   const [state, rawDispatch] = useReducer(simReducer, undefined, () =>
     createInitialState(loadUnlockedEndings()),
@@ -213,29 +212,44 @@ export default function App() {
   }, [nextMsg, speed, playRevealCue]);
 
   const introActive = introProgress !== null;
+  const introAnimating = introProgress !== null && introProgress < 1;
 
   useEffect(() => {
-    if (!introActive) return;
+    if (!introAnimating) return;
     let rafId = 0;
     const startTs = performance.now();
     const tick = (ts: number) => {
       const p = Math.min(1, (ts - startTs) / INTRO_DURATION_MS);
-      if (p >= 1) {
+      setIntroProgress(p);
+      if (p < 1) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+    };
+  }, [introAnimating]);
+
+  useEffect(() => {
+    if (!introActive) return;
+    const onSkipKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
         setIntroProgress(null);
         return;
       }
-      setIntroProgress(p);
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    const onSkipKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') setIntroProgress(null);
+      if (e.key !== 'Enter') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (
+        tag === 'BUTTON' ||
+        tag === 'A' ||
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT'
+      )
+        return;
+      setIntroProgress(null);
     };
     window.addEventListener('keydown', onSkipKey);
-    return () => {
-      if (rafId !== 0) cancelAnimationFrame(rafId);
-      window.removeEventListener('keydown', onSkipKey);
-    };
+    return () => window.removeEventListener('keydown', onSkipKey);
   }, [introActive]);
 
   useEffect(() => {
@@ -344,6 +358,17 @@ export default function App() {
     rawDispatch({ type: 'RESTART' });
   }, [clearDeepLinkUrl]);
 
+  const handleOpenStudioFromIntro = useCallback(() => {
+    setIntroProgress(null);
+    setDeepLinkActive(true);
+    const params = new URLSearchParams({ word: 'MOX', n: String(MAX_FOURIER_HARMONICS) });
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}?${params.toString()}${window.location.hash}`,
+    );
+  }, []);
+
   const handleOpenProofs = useCallback(() => {
     setActiveTab('workflow');
     setScrollToProofsKey((k) => k + 1);
@@ -378,7 +403,7 @@ export default function App() {
 
   const brandOverride = deepLinkActive ? undefined : projection.build.activeCue.brandOverride;
   const brandText = brandOverride || 'SWARM ROOM';
-  const brandClass = `order-1 min-w-0 flex-1 truncate font-display text-sm font-bold tracking-[0.04em] sm:flex-initial sm:max-w-[200px] md:max-w-[280px] lg:max-w-[340px] sm:text-base ${brandOverride ? 'text-amber-200' : 'text-[var(--ink)]'}`;
+  const brandClass = `order-1 min-w-0 flex-1 truncate font-display text-sm font-bold tracking-[0.04em] sm:flex-initial sm:max-w-[200px] md:max-w-[280px] lg:max-w-[340px] xl:max-w-none sm:text-base ${brandOverride ? 'text-amber-200' : 'text-[var(--ink)]'}`;
   const showEnding = Boolean(projection.ending && !projection.isRevealing);
   const mobileCompactStage =
     !mobileExpanded &&
@@ -392,10 +417,22 @@ export default function App() {
         {activeTab === 'sim' ? (
           <h1 title={brandText} className={brandClass}>
             {brandText}
+            {!brandOverride && (
+              <span className="hidden xl:inline font-sans text-xs font-normal tracking-normal text-[var(--ink-muted)]/75">
+                {' '}
+                · Иван Староселец
+              </span>
+            )}
           </h1>
         ) : (
           <span title={brandText} className={brandClass}>
             {brandText}
+            {!brandOverride && (
+              <span className="hidden xl:inline font-sans text-xs font-normal tracking-normal text-[var(--ink-muted)]/75">
+                {' '}
+                · Иван Староселец
+              </span>
+            )}
           </span>
         )}
 
@@ -526,6 +563,7 @@ export default function App() {
             initialHarmonics={deepLink.harmonics}
             introProgress={introProgress}
             onSkipIntro={() => setIntroProgress(null)}
+            onOpenStudioFromIntro={handleOpenStudioFromIntro}
             onExitDeepLink={handleExitDeepLink}
             onActivateCustomSandbox={() => setDeepLinkActive(true)}
             onPrepareReelAudio={(sec) =>
