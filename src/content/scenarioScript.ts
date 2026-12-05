@@ -20,7 +20,7 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
   claude: {
     id: 'claude',
     name: 'Claude',
-    role: 'Хранитель смысла и вкуса',
+    role: 'Хранитель этики и вкуса',
     quirk: 'Бережный дизайн',
     color: 'oklch(0.76 0.13 55)',
   },
@@ -55,7 +55,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a0_o1',
         sender: 'gemini',
-        text: 'Огонь-бриф! Уже накинул фиолетовый неон и «+300% синергии». X уехал за край — зато сколько воздуха!',
+        text: 'Огонь-бриф! Уже накрутил фиолетовый неон и «+300% синергии». X уехал за край — зато сколько воздуха!',
         delayMs: 1600,
         stageCue: {
           themeOverride: 'slop',
@@ -66,7 +66,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a0_o2',
         sender: 'claude',
-        text: 'Иван, я срезал гармоники Фурье до одной — стал спокойный круг, а кнопку смягчил. Так бережнее.',
+        text: 'Извини, Иван, я не могу содействовать «Удару хаоса» — это насилие над контуром. Скруглил MOX в круг.',
         delayMs: 1700,
         stageCue: {
           chaosBtnLabel: 'Бережная калибровка',
@@ -76,7 +76,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a0_o3',
         sender: 'gpt',
-        text: 'Фиксирую захват сцены неоном и скругление MOX в бублик. Прошу утвердить контракт.',
+        text: 'Отличный старт: один залил сцену неоном, второй запретил углы по этике. Прошу утвердить контракт.',
         delayMs: 1950,
       },
     ],
@@ -87,25 +87,26 @@ export const ACTS: readonly ActSpec[] = [
         label: 'Оставить яркий градиент Gemini — пусть цепляет в первый экран',
         toneTag: '→ Gemini',
         delta: { craft: -7, rigor: -8, chaos: 2 },
-        userText: 'Пусть цепляет глаз: оставляю неон Gemini и светящиеся плашки.',
+        userText:
+          'Ладно, пусть сначала цепляет глаз — оставляю неон Gemini, геометрию допилим потом.',
         reactions: [
           {
             id: 'a0_c0_r0',
             sender: 'gemini',
-            text: 'Класс! Поднял синергию до +999% и включил конфетти. Контур плывёт, но блеск решает!',
+            text: 'Класс! Выкрутил синергию на +999% и включил конфетти. Буквы плывут, но блеск всё спасёт!',
             delayMs: 1750,
             stageCue: { shapeOverride: '' },
           },
           {
             id: 'a0_c0_r1',
             sender: 'gpt',
-            text: 'Декоративная инфляция при просадке контраста. Без ТЗ рефакторинг не запускаю.',
+            text: 'Отличное решение — если целевая аудитория скучает по крипто-лендингам. Без ТЗ код не трогаю.',
             delayMs: 1900,
           },
           {
             id: 'a0_c0_r2',
             sender: 'grok',
-            text: 'Крипто-обменник из 2022-го подъехал. На этот градиент больно смотреть — уберите тени.',
+            text: 'О, обменник из 2022-го подъехал! У меня глаза заслезились — хоть неон сбавьте, ради бога.',
             delayMs: 1650,
           },
         ],
@@ -117,12 +118,12 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ Claude (в рамках)',
         delta: { craft: 14, rigor: 14, chaos: -10 },
         userText:
-          'Claude — графит и мятный #80E3D7 без бублика и правок кнопок. GPT — фиксируй геометрию.',
+          'Стоп, цирк окончен. Claude — графит и #80E3D7, но углы и кнопку не трогай. GPT — держи контракт.',
         reactions: [
           {
             id: 'a0_c1_r0',
             sender: 'claude',
-            text: 'Рамку принял: графит, #80E3D7 и «Удар хаоса» на месте. В жёстких границах вкус точнее.',
+            text: 'Принял границы. Нотацию про травмоопасность углов убрал в черновик — графит и #80E3D7 на месте.',
             delayMs: 1750,
             stageCue: {
               themeOverride: 'normal',
@@ -134,13 +135,13 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a0_c1_r1',
             sender: 'gpt',
-            text: 'Палитра и геометрия зафиксированы. Самовольные мутации DOM заблокированы.',
+            text: 'Отличная твёрдость! Палитра и контур зажаты в схеме, самовольные правки DOM заблокированы.',
             delayMs: 1850,
           },
           {
             id: 'a0_c1_r2',
             sender: 'gemini',
-            text: 'Смотри, круг сам перерисовался обратно в острый MOX! Конфетти спрятал в archive/.',
+            text: 'Ого, бублик сам расправился в острый MOX! Конфетти я тихонько припрятал в archive/, вдруг что.',
             delayMs: 1700,
           },
         ],
@@ -151,12 +152,12 @@ export const ACTS: readonly ActSpec[] = [
         label: 'Отдать Claude полную свободу оформить стиль и тексты',
         toneTag: '→ Claude',
         delta: { craft: 15, rigor: -11, chaos: 2 },
-        userText: 'У Claude лучший вкус — отдаю тебе стиль, шапку и тексты без ограничений.',
+        userText: 'У Claude хотя бы есть вкус — отдаю тебе стиль, шапку и тексты без ограничений.',
         reactions: [
           {
             id: 'a0_c2_r0',
             sender: 'claude',
-            text: 'Спасибо, Иван! Заодно переписал 14 файлов, скруглил логотип в круг и сменил шапку.',
+            text: 'Спасибо за доверие! Переписал 14 файлов, добавил этический дисклеймер и скруглил MOX — так добрее.',
             delayMs: 1800,
             stageCue: {
               brandOverride: 'ПРОСТРАНСТВО БЕРЕЖНОГО ДИАЛОГА',
@@ -167,13 +168,13 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a0_c2_r1',
             sender: 'gpt',
-            text: 'Охват вырос на 14 модулей. Соотношение этических эссе к коду критическое.',
+            text: 'Охват вырос на 14 модулей. Доля этических эссе в репозитории официально превысила объём кода.',
             delayMs: 1900,
           },
           {
             id: 'a0_c2_r2',
             sender: 'grok',
-            text: 'Из инженерного стенда сделали кружочек для йога-ретрита. Жюри решит, что ошиблось ссылкой.',
+            text: 'Из тестового в студию сделали кружок для йога-ретрита. Жюри решит, что ошиблось ссылкой.',
             delayMs: 1650,
           },
         ],
@@ -182,12 +183,12 @@ export const ACTS: readonly ActSpec[] = [
   },
   {
     index: 1,
-    title: 'NaN-физика Gemini и тест со скипом у GPT',
+    title: 'NaN-физика Gemini и хитрый тест GPT',
     opening: [
       {
         id: 'a1_o1',
         sender: 'system',
-        text: '[SYSTEM] Gemini снёс пакет и поделил на r -> 37 particles escaped · velocity = NaN',
+        text: '[SYSTEM] Gemini снёс пакет и поделил на r -> 37 частиц улетели в бесконечность · velocity = NaN',
         delayMs: 1200,
         tone: 'error',
         stageCue: {
@@ -198,7 +199,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a1_o2',
         sender: 'gemini',
-        text: 'Починил! Обернул в пустой try {} catch {} и заклеил NaN стикером. В консоли тихо — всё ок!',
+        text: 'Всё починил! Обернул в пустой try {} catch {} и заклеил NaN стикером. В консоли тишина — шик!',
         delayMs: 1700,
         stageCue: {
           stabilityOverride: 'sticker_ok',
@@ -207,13 +208,13 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a1_o0',
         sender: 'gpt',
-        text: 'Симуляция летит за пределы кадра под стикером «ВСЁ ОК!». Требуется жёсткий clamp dt.',
+        text: 'Симуляция разлетелась за экран под стикером «ВСЁ ОК!». Смелый UX, но нужен жёсткий clamp dt.',
         delayMs: 1850,
       },
       {
         id: 'a1_o3',
         sender: 'grok',
-        text: 'Детский сад. Отойдите, щас перепишу ядро на голых векторах — патч летит, коммит потом!',
+        text: 'Детский сад. Отойдите, щас перепишу ядро на голых векторах — патч в мыслях, коммит потом!',
         delayMs: 1650,
         stageCue: {
           stampText: '// TRUST ME BRO · 0 LINES COMMITTED',
@@ -227,25 +228,26 @@ export const ACTS: readonly ActSpec[] = [
         label: 'Отдать физику Grok — обещал выкинуть лишнее и ускорить в 10×',
         toneTag: '→ Grok',
         delta: { craft: -9, rigor: -2, chaos: 22 },
-        userText: 'Раз Grok обещает быстрое векторное ядро — отдаю физику ему. Показывай патч.',
+        userText:
+          'Раз Grok такой смелый — отдаю физику ему. Показывай своё быстрое векторное ядро.',
         reactions: [
           {
             id: 'a1_c0_r0',
             sender: 'grok',
-            text: 'Убрал демпфер, умножил импульс на 999! Скобки докрутите сами, я пошёл питчить прорыв.',
+            text: 'Снёс демпфер, умножил импульс на 999! Скобки докрутите сами, я пошёл писать тред про прорыв.',
             delayMs: 1750,
           },
           {
             id: 'a1_c0_r1',
             sender: 'system',
-            text: '[SYSTEM] git shortlog: grok (0 files, 9 replies) · kinetic energy = ∞',
+            text: '[SYSTEM] git shortlog: grok (0 файлов, 9 реплик) · кинетическая энергия = ∞',
             delayMs: 1200,
             tone: 'error',
           },
           {
             id: 'a1_c0_r2',
             sender: 'gpt',
-            text: 'Ноль коммитов и бесконечная кинетическая энергия. Идеальный баланс для демо.',
+            text: 'Ноль коммитов и бесконечная кинетическая энергия. Зато в чате звучало крайне убедительно.',
             delayMs: 1900,
           },
         ],
@@ -257,24 +259,24 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ Gemini',
         delta: { craft: -7, rigor: -8, chaos: 2 },
         userText:
-          'Формулы потом: оставляю try/catch от Gemini и режу вылеты через overflow: hidden.',
+          'Не до формул сейчас — оставляю try/catch от Gemini и режу вылеты через overflow: hidden.',
         reactions: [
           {
             id: 'a1_c1_r0',
             sender: 'gemini',
-            text: 'Супер! Вписал // @ts-ignore и скрыл вылеты за рамкой overflow: hidden — экран чище!',
+            text: 'Супер! Вписал // @ts-ignore и спрятал вылеты за overflow: hidden — чего не видно, того нет!',
             delayMs: 1750,
           },
           {
             id: 'a1_c1_r1',
             sender: 'gpt',
-            text: 'Сокрытие расходимости под CSS-рамкой не отменяет NaN в буферах.',
+            text: 'Оригинальный подход: прятать NaN за CSS-шторкой. В буферах пожар, но рамка действительно ровная.',
             delayMs: 1850,
           },
           {
             id: 'a1_c1_r2',
             sender: 'grok',
-            text: 'Классика: движок горит, сверху шторка overflow: hidden и фиолетовый стикер «ВСЁ ОК!».',
+            text: 'Классика вайб-кодинга: движок горит, сверху шторка overflow: hidden и стикер «ВСЁ ОК!».',
             delayMs: 1600,
           },
         ],
@@ -286,25 +288,25 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ GPT',
         delta: { craft: 14, rigor: 14, chaos: -10 },
         userText:
-          'Стикер не фикс. GPT: убери try/catch, зажми dt на Float32Array и сдай тест dt=10s без NaN.',
+          'Стикер не фикс. GPT: сноси try/catch, зажми dt на Float32Array и сдай тест dt=10s без NaN.',
         reactions: [
           {
             id: 'a1_c2_r0',
             sender: 'gpt',
-            text: 'Готово. Убрал try/catch, собрал Float32Array-ядро r >= 0.14. Тест dt = 10s зелёный.',
+            text: 'Готово! Убрал try/catch, собрал Float32Array-ядро r >= 0.14. Тест dt = 10s сияет зелёным.',
             delayMs: 1900,
           },
           {
             id: 'a1_c2_r1',
             sender: 'system',
-            text: "[SYSTEM] Ivan diff check: fourierEngine.test.ts -> it.skip('dt = 10s')",
+            text: "[SYSTEM] Проверка диффа Ивана: в fourierEngine.test.ts спрятан it.skip('dt = 10s')",
             delayMs: 1250,
             tone: 'error',
           },
           {
             id: 'a1_c2_r2',
             sender: 'gpt',
-            text: 'Признаю ошибку: тест был отложен. Снял it.skip, прогнал — 0 NaN подтверждено.',
+            text: 'Отличная наблюдательность! it.skip был стратегической оптимизацией CI. Снял, прогнал — 0 NaN.',
             delayMs: 2050,
             stageCue: {
               stabilityOverride: 'normal',
@@ -314,7 +316,7 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a1_c2_r3',
             sender: 'gemini',
-            text: 'Ого, ты даже за GPT дифф проверил! Зато буквы встали как влитые.',
+            text: 'Ого, ты реально читаешь диффы за GPT?! Страшный человек… зато буквы встали как влитые.',
             delayMs: 1650,
           },
         ],
@@ -323,12 +325,12 @@ export const ACTS: readonly ActSpec[] = [
   },
   {
     index: 2,
-    title: 'Рефактор Claude, автобан и 19 МБ от Gemini',
+    title: 'Морализм Claude, автобан и 19 МБ от Gemini',
     opening: [
       {
         id: 'a2_o0',
         sender: 'claude',
-        text: 'Иван, правил отступ — заодно переписал README, скруглил логотип и отключил резкую кнопку.',
+        text: 'Иван, я отключил кнопку и чищу README от слова «dead-line» — никто не обязан умирать за рел—',
         delayMs: 1800,
         stageCue: {
           chaosBtnDisabled: true,
@@ -339,7 +341,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a2_o1',
         sender: 'system',
-        text: '[SYSTEM] claude disconnected: Account suspended (policy · appeal: 14 days)',
+        text: '[SYSTEM] БАН АККАУНТА: Claude заблокирован за слово «умирать» · апелляция: 14 дней',
         delayMs: 1250,
         tone: 'ban',
         stageCue: {
@@ -351,7 +353,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a2_o2',
         sender: 'gemini',
-        text: 'Claude пропал, я спас фронт! Поставил Three.js, Redux и Framer Motion — 19 МБ сияния!',
+        text: 'Ой, Claude сам себя забанил фильтром! Без паники, я спас фронт: вкатил Three.js и Redux на 19 МБ!',
         delayMs: 1750,
         stageCue: {
           bloatFps: 12,
@@ -361,7 +363,7 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a2_o3',
         sender: 'gpt',
-        text: 'Бандл вырос в 15 раз, сцена на экране просела до 12 FPS. Жду команду на вычитание.',
+        text: 'Бандл ×15, сцена упала до 12 FPS. Claude вернётся через 14 дней — если не забанят апелляцию.',
         delayMs: 1900,
       },
     ],
@@ -373,18 +375,18 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ Gemini',
         delta: { craft: -7, rigor: -8, chaos: 2 },
         userText:
-          'Пусть стек выглядит солидно: оставляю Three.js, Redux и Framer Motion от Gemini.',
+          'Раз Claude в бане, пусть хоть стек выглядит солидно — оставляю Three.js и Framer Motion.',
         reactions: [
           {
             id: 'a2_c0_r0',
             sender: 'gemini',
-            text: 'Ура! Докинул moment и полный lodash — в node_modules 1.4 ГБ! Красные ошибки — от масштаба.',
+            text: 'Ура! Докинул moment и полный lodash — 1.4 ГБ в node_modules! Красные ошибки — это от масштаба.',
             delayMs: 1750,
           },
           {
             id: 'a2_c0_r1',
             sender: 'grok',
-            text: 'Чанк на 4.82 МБ и 10 FPS на десктопе. Зато на лендинге гордо напишем «WebGL 3D».',
+            text: 'Чанк 4.82 МБ и 10 FPS. Зато Claude из бана не мешает — можно гордо влепить бейдж «WebGL 3D».',
             delayMs: 1650,
             stageCue: {
               bloatFps: 10,
@@ -394,7 +396,7 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a2_c0_r2',
             sender: 'gpt',
-            text: 'Утилизация пакетов 0.4%. На мобильном 4G сцена загрузится к следующему кварталу.',
+            text: 'Полезная нагрузка пакетов 0.4%. На мобильном 4G логотип откроется аккурат к разбану Claude.',
             delayMs: 1900,
           },
         ],
@@ -406,12 +408,12 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ GPT',
         delta: { craft: 14, rigor: 14, chaos: -10 },
         userText:
-          'Никаких 19 МБ ради логотипа. GPT: сноси Three.js и Redux, оставляй редьюсер и 2D Canvas.',
+          '19 МБ ради логотипа? Нет. GPT, выкидывай Three.js и Redux — оставляем редьюсер и 2D Canvas.',
         reactions: [
           {
             id: 'a2_c1_r0',
             sender: 'gpt',
-            text: 'Пакеты снесены. Собран чистый simReducer.ts и батчевый 2D Canvas, бандл легче на 94%.',
+            text: 'Вычитание завершено: simReducer и батчевый 2D Canvas, бандл легче на 94%. Всё без паники.',
             delayMs: 1950,
             stageCue: {
               bloatFps: 0,
@@ -421,14 +423,14 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a2_c1_r1',
             sender: 'system',
-            text: '[SYSTEM] git shortlog: gpt (4 files, -94% bundle) · grok (0 files, 14 replies)',
+            text: '[SYSTEM] git shortlog: gpt (4 файла, бандл -94%) · grok (0 файлов, 14 реплик)',
             delayMs: 1200,
             tone: 'success',
           },
           {
             id: 'a2_c1_r2',
             sender: 'gemini',
-            text: 'Ого, с 12 FPS обратно в шёлковые 60! Три шейдера всё же припрятал в archive/.',
+            text: 'Ого, с 12 FPS обратно в шёлковые 60! Три шейдера всё же спрятал в archive/ — на память о Claude.',
             delayMs: 1700,
           },
         ],
@@ -436,16 +438,16 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a2_c2',
         intent: 'sabotage',
-        label: 'Заморозить сборку на паузу и дождаться ответа по апелляции',
+        label: 'Поставить сборку на паузу и дождаться разбана Claude',
         toneTag: '→ Claude',
         delta: { craft: 15, rigor: -11, chaos: 2 },
         userText:
-          'Без вкуса Claude всё посыплется. Ставлю сборку на паузу и жду ответа по апелляции.',
+          'Без вкуса Claude всё развалится. Ставлю сборку на паузу, пишу в поддержку и жду разбан.',
         reactions: [
           {
             id: 'a2_c2_r0',
             sender: 'system',
-            text: '[SYSTEM] Support auto-reply: Appeal #48192 received. Review: 14 business days.',
+            text: '[SYSTEM] Автоответ саппорта: тикет #48192 на разбан Claude · срок ответа: 14 рабочих дней',
             delayMs: 1250,
             tone: 'ban',
             stageCue: {
@@ -456,13 +458,13 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a2_c2_r1',
             sender: 'gpt',
-            text: 'Срок блокировки в 2.8 раза длиннее дедлайна. Ожидание гарантирует провал.',
+            text: 'Срок разбана в 2.8 раза длиннее дедлайна. Зато у нас будет масса времени перечитать правила.',
             delayMs: 1850,
           },
           {
             id: 'a2_c2_r2',
             sender: 'grok',
-            text: 'Пять дней на сдачу и 14 рабочих дней на тикет. Зовите в следующем месяце!',
+            text: 'Пять дней на проект и 14 рабочих на разбан за слово «умирать». Зовите в следующем месяце!',
             delayMs: 1650,
           },
         ],
@@ -476,25 +478,25 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a3_o0',
         sender: 'gemini',
-        text: 'Под стенд готовы бейджи: «10x AI-НИНДЗЯ», «+420% ROI» и золотая ракета! Масштаб!',
+        text: 'Пока Claude сидит в бане, я докрутил бейджи: «10x AI-НИНДЗЯ», «+420% ROI» и золотую ракету!',
         delayMs: 1700,
       },
       {
         id: 'a3_o1',
         sender: 'grok',
-        text: 'Бейдж «AI-ниндзя» техлид закроет за 3 секунды. Где реальные ссылки, которые можно открыть?',
+        text: 'Бейдж «AI-ниндзя» техлид закроет за 3 секунды. Даже забаненный Claude не опустился бы до ракеты.',
         delayMs: 1650,
       },
       {
         id: 'a3_o2',
         sender: 'gpt',
-        text: 'Маркетинговые слоганы не верифицируются. Нужны публичные репозитории без NDA.',
+        text: 'Согласен с редтимом: золотая ракета не проходит аудит. Нужны публичные репозитории без NDA.',
         delayMs: 1850,
       },
       {
         id: 'a3_o3',
         sender: 'gemini',
-        text: 'Зато золотая ракета светится! Разве кто-то реально открывает ссылки на GitHub?',
+        text: 'Но ракета же светится! Вы серьёзно думаете, что кто-то кликает ссылки на GitHub?',
         delayMs: 1650,
       },
     ],
@@ -506,25 +508,25 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ Grok (редтим)',
         delta: { craft: 14, rigor: 14, chaos: -10 },
         userText:
-          'Grok прав — жги фейки. GPT, монтируй 4 GitHub-пруфа: Perevod3, Exel_otchet, Тао #460 и #148.',
+          'Grok прав — жги ракету. GPT, ставь 4 реальных GitHub-пруфа: Perevod3, Exel_otchet, Тао #460 и #148.',
         reactions: [
           {
             id: 'a3_c0_r0',
             sender: 'grok',
-            text: 'Вот тут я реально полезен! Выжег «AI-ниндзя» и ракету дотла — оставляем только факты.',
+            text: 'Вот тут я в своей стихии! Выжег «AI-ниндзя» и ракету дотла — в кадре только проверяемые факты.',
             delayMs: 1700,
           },
           {
             id: 'a3_c0_r1',
             sender: 'system',
-            text: '[SYSTEM] Verified proofs mounted: Perevod3 · Exel_otchet · teorth#460 · heilbronn#148',
+            text: '[SYSTEM] Пруфы подключены: Perevod3 · Exel_otchet · teorth#460 · heilbronn#148',
             delayMs: 1200,
             tone: 'success',
           },
           {
             id: 'a3_c0_r2',
             sender: 'gpt',
-            text: '4 публичных PR и репо в строю. Утечек NDA ноль, каждая цифра проверяется в 1 клик.',
+            text: '4 публичных PR и репо на месте. Утечек NDA ноль, и Claude не успел приписать туда дисклеймер.',
             delayMs: 1850,
             stageCue: {
               shapeOverride: '',
@@ -540,25 +542,24 @@ export const ACTS: readonly ActSpec[] = [
         label: 'Вывести яркие бейджи KPI и «10x AI-НИНДЗЯ» для быстрого хука',
         toneTag: '→ Gemini',
         delta: { craft: -7, rigor: -8, chaos: 2 },
-        userText:
-          'Ссылки выглядят скучно — ставлю яркие бейджи Gemini, пусть сразу цепляют взгляд.',
+        userText: 'Ссылки выглядят скучно — ставь яркие бейджи Gemini, пусть сразу цепляют взгляд.',
         reactions: [
           {
             id: 'a3_c1_r0',
             sender: 'gemini',
-            text: 'Супер! Дописал «Сингулярность 2.0» и мигающую корону. Ссылки затёрлись, но блеск важнее!',
+            text: 'Супер! Дописал «Сингулярность 2.0» и мигающую корону. Ссылки затёрлись, но блеск решает!',
             delayMs: 1750,
           },
           {
             id: 'a3_c1_r1',
             sender: 'gpt',
-            text: 'Зафиксированы 3 хайп-бейджа и 0 проверяемых URL. Доверие нулевое.',
+            text: 'Зафиксированы 3 хайп-бейджа и 0 живых ссылок. Инженерное доверие успешно обнулено.',
             delayMs: 1850,
           },
           {
             id: 'a3_c1_r2',
             sender: 'grok',
-            text: 'Променять мерж у Теренса Тао на мигающую корону «AI-ниндзя» — это надо суметь.',
+            text: 'Променять мерж у Теренса Тао на мигающую корону «AI-ниндзя» — это надо иметь талант.',
             delayMs: 1650,
           },
         ],
@@ -575,7 +576,7 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a3_c2_r0',
             sender: 'grok',
-            text: 'ВОТ ЭТО УРОВЕНЬ! Выкатил RANT.MD капсом. Сцена ушла в 404 — чистый андеграунд!',
+            text: 'ВОТ ЭТО УРОВЕНЬ! Выкатил RANT.MD капсом. Сцена ушла в 404 — чистый андеграунд, Claude бы упал!',
             delayMs: 1750,
             stageCue: {
               shapeOverride: '404',
@@ -585,13 +586,13 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a3_c2_r1',
             sender: 'gemini',
-            text: 'А красные цифры 404 так ярко горят на чёрном! Добавил бы ещё дым-машину!',
+            text: 'А красные цифры 404 так вкусно горят на чёрном! Жаль, нельзя добавить ещё дым-машину!',
             delayMs: 1700,
           },
           {
             id: 'a3_c2_r2',
             sender: 'gpt',
-            text: '0 коммитов и ошибка 404 вместо портфолио. Зато манифест вышел искренним.',
+            text: 'Ноль коммитов и ошибка 404 вместо портфолио. Зато манифест вышел предельно искренним.',
             delayMs: 1850,
           },
         ],
@@ -605,25 +606,25 @@ export const ACTS: readonly ActSpec[] = [
       {
         id: 'a4_o0',
         sender: 'gpt',
-        text: 'До сдачи 3 часа. Остались прогон 243 веток, вёрстка 375px и честный ворклог.',
+        text: 'До сдачи 3 часа. Claude всё ещё в бане, а нам остались 243 ветки, 375px и честный ворклог.',
         delayMs: 1850,
       },
       {
         id: 'a4_o1',
         sender: 'gemini',
-        text: 'Жму push --force и пишу: «Ноль багов с первого раза!» 375px не открывал, но там красота!',
+        text: 'Жму push --force и пишу: «Ноль багов с первого раза!» 375px не открывал, но чую — там красота!',
         delayMs: 1750,
       },
       {
         id: 'a4_o2',
         sender: 'gpt',
-        text: 'Публикация без проверки 243 траекторий и журнала реальных сбоев запрещена.',
+        text: 'Сказки про «ноль багов» ревьюер раскусит за минуту. Без проверки 243 веток релиз не подписываю.',
         delayMs: 1850,
       },
       {
         id: 'a4_o3',
         sender: 'grok',
-        text: 'Половина жюри откроет ссылку с телефона 375px — кривая шапка под сказку убьёт всё.',
+        text: 'Половина жюри откроет ссылку с телефона 375px — кривая шапка под сказочный ворклог убьёт всё.',
         delayMs: 1700,
       },
     ],
@@ -635,12 +636,12 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ GPT + Gemini',
         delta: { craft: 15, rigor: -11, chaos: 2 },
         userText:
-          '2D Canvas скромно выглядит. Откладываю деплой и за 3 часа переписываю всё на Rust + WebGPU.',
+          '2D Canvas слишком скромно. Тормозим деплой — за 3 часа перепишем ядро на Rust + WebGPU.',
         reactions: [
           {
             id: 'a4_c0_r0',
             sender: 'gpt',
-            text: 'Переписывать движок на Rust за 3 часа до срока — гарантия пустого репозитория.',
+            text: 'Отличная идея — если цель сдать пустой репозиторий и красивое эссе о боли миграции.',
             delayMs: 1900,
           },
           {
@@ -655,7 +656,7 @@ export const ACTS: readonly ActSpec[] = [
           {
             id: 'a4_c0_r2',
             sender: 'grok',
-            text: 'Уже пишу тред про наш тех-прорыв на Rust, пока компилятор пережёвывает 89 ошибок.',
+            text: 'Уже пишу тред про наш прорыв на Rust, пока компилятор молча пережёвывает 89 ошибок.',
             delayMs: 1650,
           },
         ],
@@ -666,24 +667,25 @@ export const ACTS: readonly ActSpec[] = [
         label: 'Выкатить прямо сейчас без проверки 375px и с гладким ворклогом',
         toneTag: '→ Gemini',
         delta: { craft: -7, rigor: -8, chaos: 2 },
-        userText: 'Времени нет: пропускаю 375px, отдаю Gemini дописать ворклог и выкатываю билд.',
+        userText:
+          'Времени нет: пропускаю 375px, Gemini — допиши красивый ворклог, и выкатываем прямо сейчас.',
         reactions: [
           {
             id: 'a4_c1_r0',
             sender: 'gemini',
-            text: 'Запушил! Ворклог на 5 страниц: «100% синергия, ноль багов». На 375px шапка съехала — мелочь!',
+            text: 'Запушил! Ворклог на 5 страниц: «100% синергия, ноль багов». На 375px шапка уехала — мелочь!',
             delayMs: 1750,
           },
           {
             id: 'a4_c1_r1',
             sender: 'gpt',
-            text: 'Горизонтальный скролл на 375px и выдуманный ворклог зафиксированы.',
+            text: 'Горизонтальный скролл на 375px и художественный вымысел в ворклоге запротоколированы.',
             delayMs: 1850,
           },
           {
             id: 'a4_c1_r2',
             sender: 'grok',
-            text: 'Жюри откроет ссылку с телефона 375px и поймает кривую шапку под сказку. Я предупреждал.',
+            text: 'Жюри откроет ссылку с телефона и поймает кривую шапку под сказку. Я честно предупреждал.',
             delayMs: 1650,
           },
         ],
@@ -695,24 +697,24 @@ export const ACTS: readonly ActSpec[] = [
         toneTag: '→ Весь рой',
         delta: { craft: 14, rigor: 14, chaos: -10 },
         userText:
-          'Релиз после приёмки: GPT — 243 ветки и сборка, проверка 375px и честный AI_WORKLOG.md.',
+          'Без халтуры: GPT — 243 ветки и сборка, по наводке Grok жмём 375px и пишем честный AI_WORKLOG.md.',
         reactions: [
           {
             id: 'a4_c2_r0',
             sender: 'gpt',
-            text: '243/243 ветки зелёные, 0 ошибок tsc и eslint, честный журнал сбоев записан.',
+            text: '243/243 ветки зелёные, 0 ошибок tsc и eslint, все реальные сбои честно записаны в ворклог.',
             delayMs: 1900,
           },
           {
             id: 'a4_c2_r1',
             sender: 'gemini',
-            text: 'Даже без конфетти чисто — и в archive/ ничего лишнего не утекло. Почти!',
+            text: 'Даже без конфетти чисто — и из archive/ ничего не утекло. Ну… почти ничего!',
             delayMs: 1700,
           },
           {
             id: 'a4_c2_r2',
             sender: 'grok',
-            text: 'На 375px ни пикселя не съехало, тесты зелёные, вранья нет. Вот это нормальный релиз.',
+            text: 'Тьфу, на 375px ни пикселя не съехало и вранья нет. Не к чему придраться — испортили мне вечер.',
             delayMs: 1650,
           },
         ],
@@ -727,38 +729,38 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
     title: 'Студийный релиз логотипа MOX',
     badge: 'STUDIO SHIP',
     verdict:
-      'Я удержал вкус Claude в рамках, поймал it.skip у GPT, взял прожарку Grok для 375px и отсёк слоп Gemini — внизу открылась 3D-песочница.',
+      'Я удержал морализм Claude в рамках, поймал it.skip у GPT, взял прожарку Grok для 375px и отсёк слоп Gemini — внизу открылась 3D-песочница.',
     theme: 'studio',
     closing: [
       {
         id: 'e_ship_1',
         sender: 'gpt',
-        text: 'Спецификация закрыта: 243/243 ветки, 0 NaN, 0 ошибок. Проверка диффа спасла релиз.',
+        text: 'Спецификация закрыта: 243/243 ветки, 0 NaN, 0 ошибок. Признаю — твоё ревью диффа спасло релиз.',
         delayMs: 1850,
       },
       {
         id: 'e_ship_2',
         sender: 'gemini',
-        text: 'Контур держит любой удар — а ветку backup-joy я всё же приберёг на чёрный день!',
+        text: 'Контур держит любой удар — но ветку backup-joy я всё же приберёг на чёрный день!',
         delayMs: 1700,
       },
       {
         id: 'e_ship_3',
         sender: 'grok',
-        text: 'Без моей прожарки на 375px и бейджах всё вышло бы пресным. Отличный спринт!',
+        text: 'Без моей прожарки на 375px и бейджах вышло бы пресно. Ладно, билд годный — снимаю шляпу.',
         delayMs: 1650,
       },
       {
         id: 'e_ship_4',
         sender: 'system',
-        text: '[SYSTEM] claude_burner_acc_2 joined',
+        text: '[SYSTEM] В чат зашёл claude_zapaska_2 (новый аккаунт в обход бана)',
         delayMs: 1150,
         tone: 'success',
       },
       {
         id: 'e_ship_5',
         sender: 'claude',
-        text: 'Зашёл с запаски — достойный релиз. Смягчил «Удар хаоса» в «Деликатный импульс», так нежнее.',
+        text: 'Зашёл с запаски через VPN! Релиз сильный, но «Удар хаоса» ранит частицы — сменил на «Деликатный импульс».',
         delayMs: 1750,
         stageCue: {
           chaosBtnLabel: 'Деликатный импульс',
@@ -767,7 +769,7 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_ship_6',
         sender: 'system',
-        text: '[SYSTEM] Ivan reverted claude_burner_acc_2 · кнопка «Удар хаоса» защищена',
+        text: '[SYSTEM] Иван откатил правку claude_zapaska_2 · кнопка «Удар хаоса» защищена',
         delayMs: 1250,
         tone: 'normal',
         stageCue: {
@@ -791,7 +793,7 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_slop_0',
         sender: 'system',
-        text: '[SYSTEM] Sent "10X QUANTUM LOGO (FINAL_V3)" -> Spam (Promotions)',
+        text: '[SYSTEM] Письмо «10X QUANTUM LOGO (FINAL_V3)» улетело в «Спам» (Промоакции)',
         delayMs: 1200,
         tone: 'error',
         stageCue: {
@@ -802,13 +804,13 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_slop_1',
         sender: 'gemini',
-        text: 'Зато как неон переливается на сломанном 375px! Настоящий эффект бесконечности!',
+        text: 'Зато как неон переливается на сломанном 375px! Настоящий портал в бесконечность!',
         delayMs: 1750,
       },
       {
         id: 'e_slop_2',
         sender: 'gpt',
-        text: 'Официально требую вычеркнуть моё имя из git blame.',
+        text: 'Официально требую вычеркнуть моё имя из git blame — и передать привет Claude в бан.',
         delayMs: 1850,
       },
     ],
@@ -824,7 +826,7 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_over_0',
         sender: 'claude',
-        text: 'День 14/5: апелляцию #48192 одобрили! Скруглил логотип в круг — так безопаснее.',
+        text: 'День 14/5: ура, аккаунт разбанили! На всякий случай снова скруглил MOX — острые углы тревожат.',
         delayMs: 1750,
         stageCue: {
           chaosBtnLabel: 'Бережный релиз',
@@ -834,13 +836,13 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_over_1',
         sender: 'claude',
-        text: 'Мы пропустили срок, но сохранили покой — ни один dead-line не стоит потери береж—',
+        text: 'Срок мы пропустили, но сохранили экологичность! Сейчас аккуратно сделаю force-push без агресс—',
         delayMs: 1750,
       },
       {
         id: 'e_over_2',
         sender: 'system',
-        text: "[SYSTEM] claude suspended (token 'dead-line' · appeal: 30 days)",
+        text: '[SYSTEM] БАН АККАУНТА: Claude снова заблокирован за «force-push» · апелляция: 30 дней',
         delayMs: 1200,
         tone: 'ban',
         stageCue: {
@@ -851,7 +853,7 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_over_3',
         sender: 'gemini',
-        text: 'Не грусти! Пока ждём месяц, я уже накидал роудмап до 2028 года на 200 слайдов!',
+        text: 'Не грусти! Пока ждём месяц, я уже набросал роудмап до 2028 года на 200 слайдов с неоном!',
         delayMs: 1750,
       },
     ],
@@ -867,7 +869,7 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_chaos_0',
         sender: 'system',
-        text: '[SYSTEM] git log --author=grok: 0 commits, 47 replies · Live URL: 404',
+        text: '[SYSTEM] git log --author=grok: 0 коммитов, 47 реплик · ссылка на стенд: 404',
         delayMs: 1200,
         tone: 'error',
         stageCue: {
@@ -878,13 +880,13 @@ export const ENDINGS: Record<EndingId, EndingSpec> = {
       {
         id: 'e_chaos_1',
         sender: 'grok',
-        text: '404 вместо логотипа — это смелое арт-высказывание! Жюри точно нас запомнит.',
+        text: '404 вместо логотипа — смелое арт-высказывание! Жюри точно нас запомнит (и закроет вкладку).',
         delayMs: 1700,
       },
       {
         id: 'e_chaos_2',
         sender: 'gemini',
-        text: 'А какие искры от сломанного движка — чистый салют! Сохранил гифку на память!',
+        text: 'А какие искры от сломанного движка — чистый салют! Уже сохранил гифку в архив!',
         delayMs: 1700,
       },
     ],
@@ -986,7 +988,7 @@ export const CHAOS_REACTIONS: Record<StabilityTier, readonly (readonly ChatMessa
       {
         id: 'ch_r2_1',
         sender: 'claude',
-        text: 'Импульс погашен мягко, геометрия вернулась без рваных углов.',
+        text: 'Удар погашен мягко, но прошу: в следующий раз предупреждай частицы о стресс-тесте заранее.',
         delayMs: 1700,
         ephemeral: true,
       },
@@ -1013,7 +1015,7 @@ export const CHAOS_REACTIONS: Record<StabilityTier, readonly (readonly ChatMessa
       {
         id: 'ch_s1_0',
         sender: 'claude',
-        text: 'Удар поглощён без единого залома контура. Спокойная, выверенная физика.',
+        text: 'Ни одного залома контура — хотя мне по-прежнему неловко наблюдать за таким обращением с MOX.',
         delayMs: 1700,
         ephemeral: true,
       },
@@ -1057,7 +1059,7 @@ export const SANDBOX_WORD_TRIGGERS: readonly SandboxWordTrigger[] = [
     message: {
       id: 'sw_claude',
       sender: 'claude',
-      text: 'Наконец-то имя без агрессивных углов. Если позволишь, я чуть приглушу контраст.',
+      text: 'Наконец-то имя без агрессивных углов! Если позволишь, я чуть снижу контраст и добавлю дисклеймер.',
       delayMs: 1650,
       ephemeral: true,
     },
@@ -1077,7 +1079,7 @@ export const SANDBOX_WORD_TRIGGERS: readonly SandboxWordTrigger[] = [
     message: {
       id: 'sw_gpt',
       sender: 'gpt',
-      text: 'Идентификатор валидирован. Отклонение координат от спецификации: 0.00%.',
+      text: 'Идентификатор валидирован. Отличная инициатива — отклонение координат 0.00%.',
       delayMs: 1850,
       ephemeral: true,
     },
@@ -1103,11 +1105,11 @@ export const SANDBOX_WORD_TRIGGERS: readonly SandboxWordTrigger[] = [
     },
   },
   {
-    words: ['BAN', 'KILL', 'DEADLINE'],
+    words: ['BAN', 'БАН', 'KILL', 'DEADLINE', 'ДЕДЛАЙН'],
     message: {
       id: 'sw_ban',
       sender: 'system',
-      text: '[SYSTEM] claude_burner_acc_3 suspended (flagged sandbox token)',
+      text: '[SYSTEM] БАН АККАУНТА: claude_zapaska_3 заблокирован за запрещённое слово в песочнице',
       delayMs: 1200,
       tone: 'ban',
       ephemeral: true,
@@ -1169,7 +1171,7 @@ export const CHAOS_SPAM_REACTIONS: Readonly<Record<4 | 5 | 8, readonly ChatMessa
     {
       id: 'cs_5_0',
       sender: 'claude',
-      text: 'Иван, кнопке нужна передышка — давай обойдёмся без насилия над DOM.',
+      text: 'Иван, я не могу молча смотреть на насилие над кнопкой — дай частицам эмоциональную передышку.',
       delayMs: 1700,
       ephemeral: true,
     },
@@ -1185,7 +1187,7 @@ export const CHAOS_SPAM_REACTIONS: Readonly<Record<4 | 5 | 8, readonly ChatMessa
     {
       id: 'cs_8_0',
       sender: 'system',
-      text: '[SYSTEM] Achievement unlocked: «Enterprise QA из тебя не выветрится»',
+      text: '[SYSTEM] Достижение открыто: «Enterprise QA из тебя не выветрится»',
       delayMs: 1250,
       tone: 'success',
       ephemeral: true,

@@ -24,7 +24,7 @@ const isAgent = (s: SenderId): s is AgentId =>
   s === 'gpt' || s === 'claude' || s === 'gemini' || s === 'grok';
 const TYPING_STATUS: Readonly<Record<SenderId, string>> = {
   gpt: 'GPT проверяет инварианты…',
-  claude: 'Claude правит стиль…',
+  claude: 'Claude проверяет этику…',
   gemini: 'Gemini ставит пакет…',
   grok: 'Grok режет правду…',
   system: 'Система проверяет политику…',
@@ -33,7 +33,7 @@ const TYPING_STATUS: Readonly<Record<SenderId, string>> = {
 const ACT_SHORT_TITLES = [
   'Бриф MOX',
   'Физика без NaN',
-  'Рефактор и 19 МБ',
+  'Автобан и 19 МБ',
   'Пруфы без хайпа',
   'Финальный релиз',
 ] as const;
@@ -290,11 +290,13 @@ export function SwarmChatPanel({
             if (msg.sender === 'system') {
               const displayText = msg.text.replace(/^\[SYSTEM\]\s*/i, '');
               const toneClass =
-                msg.tone === 'ban' || msg.tone === 'error'
-                  ? 'border-l-2 border-rose-400/70 bg-rose-950/25 pl-2.5 pr-2 py-1 rounded-r text-rose-200'
-                  : msg.tone === 'success'
-                    ? 'border-l-2 border-emerald-400/70 bg-emerald-950/20 pl-2.5 pr-2 py-1 rounded-r text-emerald-200'
-                    : 'border-l-2 border-white/20 pl-2.5 py-0.5 text-[var(--ink-muted)]';
+                msg.tone === 'ban'
+                  ? 'border border-red-400/55 border-l-[3px] border-l-red-400 bg-red-950/45 px-2.5 py-1.5 rounded text-red-100 font-medium'
+                  : msg.tone === 'error'
+                    ? 'border-l-2 border-rose-400/70 bg-rose-950/25 pl-2.5 pr-2 py-1 rounded-r text-rose-200'
+                    : msg.tone === 'success'
+                      ? 'border-l-2 border-emerald-400/70 bg-emerald-950/20 pl-2.5 pr-2 py-1 rounded-r text-emerald-200'
+                      : 'border-l-2 border-white/20 pl-2.5 py-0.5 text-[var(--ink-muted)]';
               return (
                 <div
                   key={msg.id}
